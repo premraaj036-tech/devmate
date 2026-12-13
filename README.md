@@ -26,3 +26,6 @@ missed correct refusals, so the agent now uses one fixed refusal sentence.
 - No login: anyone who types a user name can see that chat
 - No sandbox: tests run on your own computer, so use trusted projects only
 - Scanned (image only) PDFs cannot be read
+
+## One agent vs team
+Both passed 4/4 small bug fixes. The team (planner, coder, tester, reviewer) used 45 model calls against 30, and 78s against 68s. One run only, see compare.md.
