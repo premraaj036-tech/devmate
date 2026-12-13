@@ -1,0 +1,8 @@
+langchain
+langgraph
+langgraph-checkpoint-sqlite
+langchain-google-genai
+langchain-text-splitters
+pypdf
+numpy
+pytest
