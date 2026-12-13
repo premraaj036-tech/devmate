@@ -6,3 +6,5 @@ langchain-text-splitters
 pypdf
 numpy
 pytest
+mcp<2
+langchain-mcp-adapters
