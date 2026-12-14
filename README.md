@@ -40,6 +40,20 @@ Browser / Android app
 | Planner-coder-tester-reviewer team on the same tasks | 4 / 4, 78 s, 45 model calls |
 | Tool routing with Qwen2.5-0.5B, before and after LoRA fine-tuning | 21 / 40 to 37 / 40 |
 
+### Fine-tuned router compared with Gemini
+
+The same 40 requests and the same instructions ([script](compare_router.py), [full report](compare_router.md)).
+Model: [premraaj/devmate-tool-router](https://huggingface.co/premraaj/devmate-tool-router)
+
+| | Fine-tuned Qwen 0.5B | Gemini 3.5 Flash-Lite, not trained |
+|---|---|---|
+| Correct | 37 / 40 | 35 / 40 |
+| Seconds per request | 0.16 on a T4 GPU | 0.59 over the internet |
+
+A two-request gap on 40 is too small to say one model is better. All five Gemini misses were
+`list_files` where the expected tool was reading or writing a file, which may be a sensible first
+step for an agent. The speeds are not like for like.
+
 On these small tasks the agent team was no more accurate than one agent, and cost more.
 The test sets are small, so treat the numbers as indicators, not benchmarks.
 The fine-tuned router is a separate experiment and is not used by the web app.
