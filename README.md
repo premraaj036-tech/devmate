@@ -1,31 +1,83 @@
 # DevMate
 
-A coding and document assistant built with LangChain and LangGraph.
+An AI assistant that searches the live web, answers from your documents with page numbers,
+fixes pasted code and remembers each user's chats. It runs in the browser and as an Android app.
 
-## What it does
-- Reads and edits code and runs pytest, asking for approval before writing or running
-- Answers questions from PDF files with the page number
-- Saves chat history for each user name in SQLite
-- Has an evaluation script for document answers, refusals and bug fixes
+**Live demo:** https://devmate-x38y.onrender.com
+(new accounts need an invite code; the free server may take a minute to wake up)
 
-## Run it (Windows PowerShell)
-    python -m venv .venv
-    .venv\Scripts\python -m pip install -r requirements.txt
-    $env:GOOGLE_API_KEY="your-key"
-    $env:DEVMATE_MODEL="google_genai:gemini-3.5-flash-lite"
-    .venv\Scripts\python devmate.py sample
+![Chat screen](screenshots/chat.png)
+![Login screen](screenshots/login.png)
 
-## Evaluation
-    .venv\Scripts\python evals.py
+## Features
 
-Latest run: 12/12 tasks passed (see results.md). This is a small test set, not a
-measure of general accuracy. An earlier run scored 10/12 because the scorer
-missed correct refusals, so the agent now uses one fixed refusal sentence.
+- **Agent with tools** (LangChain): web search, live weather and document search
+- **RAG over PDFs** with file name and page number, and a refusal when the answer is missing
+- **Accounts**: Google sign-in or username and password, private history per user, daily limit
+- **Command-line coding agent**: reads code, runs tests and writes files only after approval
+- **Multi-agent mode** (LangGraph): planner, coder, tester and reviewer
+- **MCP server** that exposes git and document tools
 
-## Limitations
-- No login: anyone who types a user name can see that chat
-- No sandbox: tests run on your own computer, so use trusted projects only
-- Scanned (image only) PDFs cannot be read
+## How it works
 
-## One agent vs team
-Both passed 4/4 small bug fixes. The team (planner, coder, tester, reviewer) used 45 model calls against 30, and 78s against 68s. One run only, see compare.md.
+```
+Browser / Android app
+        |
+     FastAPI  ---- login, limits, chat history ----  Postgres (Neon)
+        |
+  LangChain agent (Gemini)
+        |---- web_search       (Tavily)
+        |---- current_weather  (Open-Meteo)
+        |---- search_docs      (PDF chunks + embeddings)
+```
+
+## Measured results
+
+| Experiment | Result |
+|---|---|
+| Evaluation suite: document questions, refusals and bug fixes | 12 / 12 passed |
+| Single agent on 4 coding tasks | 4 / 4, 68 s, 30 model calls |
+| Planner-coder-tester-reviewer team on the same tasks | 4 / 4, 78 s, 45 model calls |
+| Tool routing with Qwen2.5-0.5B, before and after LoRA fine-tuning | 21 / 40 to 37 / 40 |
+
+On these small tasks the agent team was no more accurate than one agent, and cost more.
+The test sets are small, so treat the numbers as indicators, not benchmarks.
+The fine-tuned router is a separate experiment and is not used by the web app.
+
+## Security
+
+- The web app has no tool that reads, writes or runs files on the server, and never runs visitors' code.
+- Passwords are stored as salted scrypt hashes, and login tokens as SHA-256 hashes.
+- Each chat is tied to the logged-in user, so users cannot open each other's chats.
+- Keys are read from environment variables and are not in the repository.
+
+## Run it yourself
+
+Needs Python 3.11 and a Gemini API key.
+
+```bash
+pip install -r requirements.txt
+export GOOGLE_API_KEY=your-key      # PowerShell: $env:GOOGLE_API_KEY="your-key"
+python webapp.py                    # web app at http://localhost:8000
+python devmate.py                   # command-line coding agent
+python evals.py                     # evaluation suite
+```
+
+Optional environment variables:
+
+| Name | Purpose |
+|---|---|
+| `DEVMATE_MODEL` | model to use |
+| `TAVILY_API_KEY` | turns on web search |
+| `DATABASE_URL` | Postgres; without it a local SQLite file is used |
+| `APP_CODE` | invite code needed to create an account |
+| `GOOGLE_CLIENT_ID` | turns on Google sign-in |
+| `DAILY_LIMIT` | messages per user per day (default 50) |
+
+## Limits and next steps
+
+- No password reset or account deletion yet.
+- Answers can be wrong; check anything important.
+- Planned: thumbs up / down feedback that feeds the evaluation suite, and streaming replies.
+
+Weather data by [Open-Meteo](https://open-meteo.com/).
