@@ -33,11 +33,18 @@
   .copy { font-size: 13px; padding: 6px 12px; }
   @keyframes in { from { opacity: 0; transform: translateY(14px) rotateX(-18deg); } }
   form { display: flex; flex-direction: column; gap: 8px; }
-  textarea, input[type=password] { width: 100%; font: inherit; font-size: 16px; color: #eef; resize: vertical;
+  textarea, input { width: 100%; font: inherit; font-size: 16px; color: #eef; resize: vertical;
         background: rgba(12, 10, 32, .88); border: 1px solid rgba(160, 150, 255, .4); border-radius: 12px; padding: 10px 12px; }
   #code { font-family: ui-monospace, monospace; max-height: 35vh; }
   .row { display: flex; gap: 8px; align-items: flex-end; }
   [hidden] { display: none !important; }
+  #auth { position: relative; z-index: 1; height: 100%; overflow-y: auto; display: flex; padding: 16px; }
+  #login { margin: auto; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; text-align: center;
+        padding: 26px 20px; border-radius: 22px; border: 2px solid rgba(160, 150, 255, .4); background: rgba(13, 10, 36, .9);
+        box-shadow: 0 24px 60px rgba(110, 80, 255, .35), 0 8px 0 rgba(30, 20, 90, .9); animation: in .4s ease-out; }
+  #gbutton { display: flex; justify-content: center; }
+  .link { background: none; box-shadow: none; color: #9ee9ff; padding: 4px; }
+  #who { font-size: 12px; opacity: .7; }
   #chats { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
   #chats .row button:first-child { flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* 3D search box */
@@ -74,15 +81,38 @@
   @keyframes float { 50% { transform: translateY(-6px); } }
   @media (prefers-reduced-motion: reduce) { #hero h2, #chips button, .box { animation: none; } }
   .note { font-size: 12px; opacity: .7; text-align: center; }
+  @media (max-width: 480px) {
+    h1 { font-size: 21px; }
+    header button { font-size: 13px; padding: 8px 9px; white-space: nowrap; }
+    .box .row { flex-wrap: wrap; }
+    .box textarea#message { order: -1; flex: 1 1 100%; }
+    #send { margin-left: auto; }
+  }
   @media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
 </style>
 </head>
 <body>
-<main>
+<section id="auth" hidden>
+  <form id="login">
+    <h1>DevMate</h1>
+    <p id="title">Log in to continue</p>
+    <div id="gbutton"></div>
+    <p id="or" class="note" hidden>or</p>
+    <input id="username" placeholder="Username" autocomplete="username" autocapitalize="none" maxlength="30" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" maxlength="128" required>
+    <input id="invite" type="password" placeholder="Invite code (new accounts only)" autocomplete="off" hidden>
+    <button id="enter">Log in</button>
+    <button id="switch" type="button" class="link">New here? Create account</button>
+    <p id="problem" class="note" role="alert"></p>
+    <p class="note">There is no password reset yet. Keep your password safe.</p>
+  </form>
+</section>
+<main hidden>
   <header><h1>DevMate</h1><div class="row">
-    <button id="list" type="button">History</button><button id="new" type="button">New chat</button></div></header>
+    <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
+    <button id="logout" type="button">Log out</button></div></header>
+  <div id="who"></div>
   <div id="chats" hidden></div>
-  <input id="key" type="password" placeholder="Access code" hidden>
   <div id="chat" aria-live="polite"></div>
   <section id="hero">
     <h2>What shall we solve today?</h2>
@@ -109,17 +139,13 @@
 <script>
 const $ = id => document.getElementById(id);
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
-// Each chat has its own secret id. This browser keeps the list of them.
-let chats = JSON.parse(localStorage.getItem("chats") || "[]");
+// Each chat has its own id. The server keeps the list, separately for every user.
+let token = localStorage.getItem("token") || "";
 let session = localStorage.getItem("session") || newId();
-if (localStorage.getItem("session") && !chats.length) chats = [{ id: session, title: "Earlier chat" }];
-function save() {
-  localStorage.setItem("session", session);
-  localStorage.setItem("chats", JSON.stringify(chats));
-}
+let creating = false;
+const save = () => localStorage.setItem("session", session);
 save();
 window.thinking = false;
-$("key").value = localStorage.getItem("key") || "";  // remember the code
 
 const landing = on => document.querySelector("main").classList.toggle("landing", on);
 
@@ -159,13 +185,86 @@ function show(role, text, sources = []) {
 
 async function api(path, body) {
   const reply = await fetch(path, { method: "POST",
-    headers: { "Content-Type": "application/json", "X-Access-Code": $("key").value.trim() },
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
     body: JSON.stringify({ session, ...body }) });
-    if (reply.status === 401) { $("key").hidden = false; throw new Error("Type the access code at the top, then try again."); }
-  const data = await reply.json();
-  if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Your text is too long.");
-  $("key").hidden = true;  // code accepted, so hide the box
+  const data = await reply.json().catch(() => ({}));
+  if (reply.status === 401) askLogin();
+  if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail :
+    reply.status === 422 ? "Please check what you typed." : "Something went wrong. Please try again.");
   return data;
+}
+
+function askLogin() {
+  token = ""; localStorage.removeItem("token");
+  $("chat").replaceChildren(); $("chats").replaceChildren(); $("chats").hidden = true;
+  $("message").value = $("code").value = ""; $("who").textContent = "";
+  document.querySelector("main").hidden = true; $("auth").hidden = false;
+  if (creating) $("switch").onclick();  // always come back to the "Log in" form
+}
+async function enter() {
+  try {
+    const { name } = await api("/me", {});
+    $("auth").hidden = true; document.querySelector("main").hidden = false;
+    $("who").textContent = "Signed in as " + name;
+    await loadHistory();
+  } catch (error) {
+    if (!token) return;  // login expired; the login screen is already showing
+    document.querySelector("main").hidden = true; $("auth").hidden = false;
+    $("problem").textContent = error.message + " Refresh to try again.";
+  }
+}
+async function signIn(path, body) {
+  $("problem").textContent = "Please wait...";
+  try {
+    const data = await api(path, body);
+    token = data.token; localStorage.setItem("token", token);
+    session = newId(); save();
+    $("password").value = $("invite").value = $("problem").textContent = "";
+    await enter();
+  } catch (error) { $("problem").textContent = error.message; }
+}
+$("login").onsubmit = event => {
+  event.preventDefault();
+  signIn(creating ? "/signup" : "/login",
+    { username: $("username").value.trim(), password: $("password").value, invite: $("invite").value });
+};
+let inviteRequired = false;
+$("switch").onclick = () => {
+  creating = !creating;
+  $("title").textContent = creating ? "Create your account" : "Log in to continue";
+  $("enter").textContent = creating ? "Create account" : "Log in";
+  $("switch").textContent = creating ? "Have an account? Log in" : "New here? Create account";
+  $("password").placeholder = creating ? "Password (8 or more characters)" : "Password";
+  $("password").autocomplete = creating ? "new-password" : "current-password";
+  $("password").minLength = creating ? 8 : 0;
+  $("username").pattern = creating ? "[A-Za-z0-9_.]{3,30}" : ".*";
+  $("username").title = "3 to 30 letters, numbers, dot or underscore";
+  $("invite").hidden = !(inviteRequired && (creating || $("gbutton").hasChildNodes()));
+  $("problem").textContent = "";
+};
+$("logout").onclick = async () => {
+  if (window.thinking) return;
+  try { await api("/logout", {}); } catch (error) { console.log(error); }
+  if (window.google) google.accounts.id.disableAutoSelect();
+  askLogin();
+};
+async function start() {
+  try {
+    const config = await (await fetch("/config")).json();
+    inviteRequired = config.invite_required;
+    if (config.google_client_id) {
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.onload = () => {
+        google.accounts.id.initialize({ client_id: config.google_client_id,
+          callback: reply => signIn("/google", { credential: reply.credential, invite: $("invite").value }) });
+        google.accounts.id.renderButton($("gbutton"), { theme: "filled_blue", size: "large", shape: "pill", width: 280 });
+        $("or").hidden = false; $("invite").hidden = !inviteRequired;
+      };
+      document.head.append(script);
+    }
+  } catch (error) { $("problem").textContent = "Could not reach the server. Refresh the page."; }
+  if (token) await enter(); else askLogin();
 }
 
 async function loadHistory() {
@@ -174,7 +273,7 @@ async function loadHistory() {
     $("chat").replaceChildren();
     messages.forEach(m => show(m.role, m.text, m.sources));
     landing(!messages.length);
-  } catch (error) { $("chat").replaceChildren(); show("ai error", error.message); }
+  } catch (error) { if (!token) return; $("chat").replaceChildren(); show("ai error", error.message); }
 }
 
 $("form").onsubmit = async event => {
@@ -187,7 +286,6 @@ $("form").onsubmit = async event => {
   try {
     const { answer, sources } = await api("/chat", { message, code, now: new Date().toString().slice(0, 100) });
     wait.remove(); show("ai", answer, sources);
-    if (!chats.some(c => c.id === session)) { chats.unshift({ id: session, title: message.slice(0, 50) }); save(); }
     $("message").value = $("code").value = ""; $("code").hidden = true;
   } catch (error) { wait.remove(); mine.remove(); show("ai error", error.message); }
   window.thinking = $("send").disabled = false;
@@ -216,7 +314,9 @@ function openChat(id) {
   $("chats").hidden = true;
   loadHistory();
 }
-function listChats() {
+async function listChats() {
+  let chats;
+  try { chats = await api("/chats", {}); } catch (error) { if (token) show("ai error", error.message); return; }
   $("chats").replaceChildren();
   if (!chats.length) $("chats").textContent = "No saved chats yet.";
   chats.forEach(chat => {
@@ -229,7 +329,6 @@ function listChats() {
       if (window.thinking || !confirm("Delete this chat for ever?")) return;
       try {
         await api("/clear", { session: chat.id });
-        chats = chats.filter(c => c.id !== chat.id); save();
         if (chat.id === session) { session = newId(); save(); loadHistory(); }
         listChats();
       } catch (error) { show("ai error", error.message); }
@@ -240,8 +339,7 @@ function listChats() {
 }
 $("new").onclick = () => openChat(newId());
 $("list").onclick = () => { $("chats").hidden = !$("chats").hidden; if (!$("chats").hidden) listChats(); };
-$("key").onchange = () => { localStorage.setItem("key", $("key").value.trim()); loadHistory(); };
-loadHistory();
+start();
 </script>
 <script type="module">
 // 3D background. If it cannot load, the chat still works.

@@ -1,7 +1,9 @@
 """Step 7: DevMate in the browser.
 
     python webapp.py            only on this laptop
-    python webapp.py --phone    also for devices on the same Wi-Fi (asks for a code)
+    python webapp.py --phone    also for other devices (new accounts need an invite code)
+
+Every visitor logs in with Google or a username and password, and sees only their own chats.
 
 Safety: the web page cannot read, change or run any file on this computer.
 Visitors paste their own code and get a corrected copy back.
@@ -24,6 +26,7 @@ from langchain.chat_models import init_chat_model
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field
 
+from accounts import Accounts
 from rag import search_docs
 from weather import current_weather
 from websearch import web_search
@@ -58,6 +61,7 @@ ASSET_LINKS = [{
     },
 }]
 SESSION = r"^[a-f0-9]{32}$"  # a long random id made by the browser
+USERNAME = r"^[A-Za-z0-9_.]{3,30}$"
 
 
 class Chat(BaseModel):
@@ -69,6 +73,30 @@ class Chat(BaseModel):
 
 class Session(BaseModel):
     session: str = Field(pattern=SESSION)
+
+
+class Signup(BaseModel):
+    username: str = Field(pattern=USERNAME)
+    password: str = Field(min_length=8, max_length=128)
+    invite: str = Field(default="", max_length=200)
+
+
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=30)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class Google(BaseModel):
+    credential: str = Field(min_length=1, max_length=4000)
+    invite: str = Field(default="", max_length=200)
+
+
+def verify_google(credential, client_id):
+    """Check Google's signature on the login and return who it is."""
+    from google.auth.transport import requests
+    from google.oauth2 import id_token
+
+    return id_token.verify_oauth2_token(credential, requests.Request(), client_id)
 
 
 def open_memory(database):
@@ -102,26 +130,102 @@ def as_chat(messages):
     return chat
 
 
-def create_app(model, database, access_code=""):
+def create_app(model, database, access_code="", google_client_id="", daily_limit=50,
+               google_check=verify_google):
     memory = open_memory(database)
+    accounts = Accounts(database)
     tools = [search_docs, current_weather] + ([web_search] if os.getenv("TAVILY_API_KEY") else [])
     agent = create_agent(model, tools=tools, system_prompt=PROMPT, checkpointer=memory)
-    recent = deque()
+    recent = {}  # key -> times of recent requests
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-    def guard(x_access_code: str = Header(default="")):
-        # At most 20 requests a minute, which also slows down code guessing.
+    def limit(key, most, seconds=60, message="Too many requests. Wait a minute."):
         now = time.time()
-        while recent and now - recent[0] > 60:
-            recent.popleft()
-        if len(recent) >= 20:
-            raise HTTPException(429, "Too many requests. Wait a minute.")
-        recent.append(now)
-        if access_code and not secrets.compare_digest(x_access_code.encode(), access_code.encode()):
-            raise HTTPException(401, "Wrong access code.")
+        times = recent.setdefault(key, deque())
+        while times and now - times[0] > seconds:
+            times.popleft()
+        if len(times) >= most:
+            raise HTTPException(429, message)
+        times.append(now)
 
-    def config(session):
-        return {"configurable": {"thread_id": f"web-{session}"}, "recursion_limit": 12}
+    def token_of(authorization: str = Header(default="")):
+        return authorization.removeprefix("Bearer ").strip()
+
+    def user(token: str = Depends(token_of)):
+        found = accounts.user_for(token) if token else None
+        if not found:
+            raise HTTPException(401, "Please log in.")
+        limit(("user", found[0]), 60)
+        return found
+
+    def logged_in(user_id, name):
+        return {"token": accounts.new_login(user_id), "name": name}
+
+    def check_invite(invite):
+        if access_code and not secrets.compare_digest(invite.strip().encode(), access_code.encode()):
+            raise HTTPException(403, "A new account needs the correct invite code.")
+
+    def config(user_id, session):
+        # The user's id is part of the key, so nobody can open another person's chat.
+        return {"configurable": {"thread_id": f"web-{user_id}-{session}"}, "recursion_limit": 12}
+
+    @app.get("/config")
+    def settings():
+        return {"google_client_id": google_client_id, "invite_required": bool(access_code)}
+
+    @app.post("/signup")
+    def signup(body: Signup):
+        limit("auth", 30)
+        check_invite(body.invite)
+        name = body.username.lower()
+        if not accounts.add_user(f"p:{name}", name, body.password):
+            raise HTTPException(409, "That username is taken.")
+        return logged_in(f"p:{name}", name)
+
+    @app.post("/login")
+    def login(body: Login):
+        limit("auth", 30)
+        name = body.username.strip().lower()
+        tries = recent.setdefault(("fails", name), deque())
+        while tries and time.time() - tries[0] > 900:
+            tries.popleft()
+        if len(tries) >= 5:
+            raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes.")
+        if not accounts.check_password(f"p:{name}", body.password):
+            tries.append(time.time())
+            raise HTTPException(403, "Wrong username or password.")
+        tries.clear()
+        return logged_in(f"p:{name}", name)
+
+    @app.post("/google")
+    def google(body: Google):
+        limit("auth", 30)
+        if not google_client_id:
+            raise HTTPException(404, "Google login is not set up.")
+        try:
+            person = google_check(body.credential, google_client_id)
+            user_id = f"g:{person['sub']}"
+        except Exception:
+            logging.exception("Google login failed")
+            raise HTTPException(403, "Google login failed. Please try again.")
+        name = str(person.get("name") or person.get("email") or "Google user")[:60]
+        if not accounts.exists(user_id):
+            check_invite(body.invite)
+            accounts.add_user(user_id, name)
+        return logged_in(user_id, name)
+
+    @app.post("/logout")
+    def logout(token: str = Depends(token_of)):
+        accounts.end_login(token)
+        return {"ok": True}
+
+    @app.post("/me")
+    def me(who=Depends(user)):
+        return {"name": who[1]}
+
+    @app.post("/chats")
+    def chats(who=Depends(user)):
+        return accounts.chats(who[0])
 
     @app.get("/.well-known/assetlinks.json")
     def asset_links():
@@ -144,13 +248,17 @@ def create_app(model, database, access_code=""):
     def icon_large():
         return FileResponse(HERE / "static" / "icon-512.png")
 
-    @app.post("/history", dependencies=[Depends(guard)])
-    def history(body: Session):
-        messages = agent.get_state(config(body.session)).values.get("messages", [])
+    @app.post("/history")
+    def history(body: Session, who=Depends(user)):
+        messages = agent.get_state(config(who[0], body.session)).values.get("messages", [])
         return as_chat(messages)
 
-    @app.post("/chat", dependencies=[Depends(guard)])
-    def chat(body: Chat):
+    @app.post("/chat")
+    def chat(body: Chat, who=Depends(user)):
+        limit(("chat", who[0]), 10)
+        limit("all chats", 30, message="DevMate is busy. Wait a minute.")
+        if accounts.count_message(who[0]) > daily_limit:
+            raise HTTPException(429, f"You have used today's {daily_limit} messages. Come back tomorrow.")
         text = body.message
         if body.code.strip():
             text += f"\n\nMy code:\n```\n{body.code}\n```"
@@ -160,18 +268,20 @@ def create_app(model, database, access_code=""):
                                "live values, give one only if a source shows it for this time. "
                                "Monthly averages and forecasts are not current readings; say which it is.")
             timed = create_agent(model, tools=tools, system_prompt=prompt, checkpointer=memory)
-            result = timed.invoke({"messages": [("user", text)]}, config(body.session))
+            result = timed.invoke({"messages": [("user", text)]}, config(who[0], body.session))
         except Exception:
             logging.exception("Chat failed")  # details stay in your terminal
             raise HTTPException(502, "DevMate could not answer. Please try again.")
         last = result["messages"][-1]
         shown = as_chat(result["messages"])
         sources = shown[-1]["sources"] if last.text else []
+        accounts.save_chat(who[0], body.session, body.message[:50])
         return {"answer": last.text or "No answer came back. Please ask again.", "sources": sources}
 
-    @app.post("/clear", dependencies=[Depends(guard)])
-    def clear(body: Session):
-        memory.delete_thread(f"web-{body.session}")
+    @app.post("/clear")
+    def clear(body: Session, who=Depends(user)):
+        memory.delete_thread(f"web-{who[0]}-{body.session}")
+        accounts.delete_chat(who[0], body.session)
         return {"ok": True}
 
     return app
@@ -190,14 +300,17 @@ def main():
     phone = "--phone" in sys.argv
     code = os.getenv("APP_CODE") or (secrets.token_hex(4) if phone else "")
     database = os.getenv("DATABASE_URL") or HERE / "chat_history.db"
-    app = create_app(init_chat_model(MODEL), database, code)
+    google_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    app = create_app(init_chat_model(MODEL), database, code, google_id,
+                     int(os.getenv("DAILY_LIMIT", "50")))
     print("History:", "online database" if os.getenv("DATABASE_URL") else "chat_history.db")
     print("Web search:", "on" if os.getenv("TAVILY_API_KEY") else "off (set TAVILY_API_KEY)")
+    print("Google login:", "on" if google_id else "off (set GOOGLE_CLIENT_ID)")
     print("\nOn this laptop:  http://localhost:8000")
     if phone:
         print(f"On your phone:   http://{wifi_address()}:8000")
     if code and not os.getenv("APP_CODE"):  # never log your own code
-        print(f"Access code:     {code}")
+        print(f"Invite code:     {code}")
     port = int(os.getenv("PORT", "8000"))  # hosting services choose the port
     uvicorn.run(app, host="0.0.0.0" if phone else "127.0.0.1", port=port)
 

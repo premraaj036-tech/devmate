@@ -13,3 +13,5 @@ uvicorn
 httpx
 langgraph-checkpoint-postgres
 psycopg[binary,pool]
+google-auth
+requests
