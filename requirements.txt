@@ -8,3 +8,8 @@ numpy
 pytest
 mcp<2
 langchain-mcp-adapters
+fastapi
+uvicorn
+httpx
+langgraph-checkpoint-postgres
+psycopg[binary,pool]
