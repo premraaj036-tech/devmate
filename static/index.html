@@ -161,9 +161,10 @@ async function api(path, body) {
   const reply = await fetch(path, { method: "POST",
     headers: { "Content-Type": "application/json", "X-Access-Code": $("key").value.trim() },
     body: JSON.stringify({ session, ...body }) });
-  if (reply.status === 401) { $("key").hidden = false; throw new Error("Type the access code at the top, then try again."); }
+    if (reply.status === 401) { $("key").hidden = false; throw new Error("Type the access code at the top, then try again."); }
   const data = await reply.json();
   if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Your text is too long.");
+  $("key").hidden = true;  // code accepted, so hide the box
   return data;
 }
 
