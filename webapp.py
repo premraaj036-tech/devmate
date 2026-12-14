@@ -176,8 +176,10 @@ def main():
     print("\nOn this laptop:  http://localhost:8000")
     if phone:
         print(f"On your phone:   http://{wifi_address()}:8000")
-    if code:
+
+    if code and not os.getenv("APP_CODE"):
         print(f"Access code:     {code}")
+        
     port = int(os.getenv("PORT", "8000"))  # hosting services choose the port
     uvicorn.run(app, host="0.0.0.0" if phone else "127.0.0.1", port=port)
 
