@@ -129,11 +129,12 @@
     <div class="row">
       <button id="toggle" type="button" aria-label="Add code">&lt;/&gt;</button>
       <label class="file">File<input id="file" type="file" accept=".py,.js,.ts,.java,.c,.cpp,.html,.css,.json,.txt" hidden></label>
+      <button id="mic" type="button" hidden>Mic</button>
       <textarea id="message" rows="1" maxlength="2000" placeholder="Ask anything..."></textarea>
       <button id="send">Send</button>
     </div>
     </div>
-    <p class="note">Questions and code go to Google, and web searches to Tavily. Do not share private data.</p>
+    <p class="note">Questions, code and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
 </main>
 <script>
@@ -153,6 +154,14 @@ function show(role, text, sources = []) {
   landing(false);
   const box = document.createElement("div");
   box.className = "msg " + role;
+  fill(box, role, text, sources);
+  $("chat").append(box);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return box;
+}
+// Also used to redraw an answer while it is still arriving.
+function fill(box, role, text, sources = []) {
+  box.replaceChildren();
   // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
   text.split("```").forEach((part, i) => {
     if (i % 2 === 0) { if (part.trim()) box.append(part.trim()); return; }
@@ -178,9 +187,6 @@ function show(role, text, sources = []) {
     });
     box.append(list);
   }
-  $("chat").append(box);
-  $("chat").scrollTop = $("chat").scrollHeight;
-  return box;
 }
 
 async function api(path, body) {
@@ -276,20 +282,78 @@ async function loadHistory() {
   } catch (error) { if (!token) return; $("chat").replaceChildren(); show("ai error", error.message); }
 }
 
+// Read the reply line by line as it arrives, and redraw the answer box.
+async function streamChat(body, box, signal) {
+  const reply = await fetch("/chat", { method: "POST", signal,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ session, ...body }) });
+  if (reply.status === 401) askLogin();
+  if (!reply.ok) {
+    const data = await reply.json().catch(() => ({}));
+    throw new Error(typeof data.detail === "string" ? data.detail : "Please check what you typed.");
+  }
+  const reader = reply.body.getReader(), decoder = new TextDecoder(), chat = $("chat");
+  let waiting = "", answer = "", finished = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    waiting += decoder.decode(value, { stream: true });
+    const lines = waiting.split("\n");
+    waiting = lines.pop();  // the last piece may be incomplete
+    for (const event of lines.filter(Boolean).map(JSON.parse)) {
+      if (event.type === "error") throw new Error(event.text);
+      const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+      if (event.type === "status" && !answer) box.textContent = event.text + "...";
+      if (event.type === "text") fill(box, "ai", answer += event.text);
+      if (event.type === "done") { fill(box, "ai", event.answer, event.sources); finished = true; }
+      if (atBottom) chat.scrollTop = chat.scrollHeight;  // do not pull back someone reading above
+    }
+  }
+  if (!finished) throw new Error("The connection broke. Please ask again.");
+}
+
+let stopper = null;
+$("send").onclick = event => {
+  if (window.thinking) { event.preventDefault(); stopper.abort(); }  // the button says Stop
+};
 $("form").onsubmit = async event => {
   event.preventDefault();
   const message = $("message").value.trim(), code = $("code").value;
   if (!message || window.thinking) return;
-  const mine = show("human", code.trim() ? `${message}\n\`\`\`\n${code}\n\`\`\`` : message);
-  const wait = show("ai", "Thinking...");
-  window.thinking = $("send").disabled = true;
+  show("human", code.trim() ? `${message}\n\`\`\`\n${code}\n\`\`\`` : message);
+  const box = show("ai", "Thinking...");
+  window.thinking = true; stopper = new AbortController();
+  $("send").textContent = "Stop";
+  $("message").value = $("code").value = ""; $("code").hidden = true;
   try {
-    const { answer, sources } = await api("/chat", { message, code, now: new Date().toString().slice(0, 100) });
-    wait.remove(); show("ai", answer, sources);
-    $("message").value = $("code").value = ""; $("code").hidden = true;
-  } catch (error) { wait.remove(); mine.remove(); show("ai error", error.message); }
-  window.thinking = $("send").disabled = false;
+    await streamChat({ message, code, now: new Date().toString().slice(0, 100) }, box, stopper.signal);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      if (box.textContent === "Thinking..." || box.textContent.endsWith("...")) box.textContent = "";
+      box.append(box.textContent ? "\n(Stopped)" : "(Stopped)");
+    } else {
+      box.className = "msg ai error"; box.textContent = error.message;
+      $("message").value = message; $("code").value = code; $("code").hidden = !code;  // try again
+    }
+  }
+  window.thinking = false; $("send").textContent = "Send";
 };
+
+// Voice typing, only in browsers that have it.
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Speech) {
+  const ear = new Speech();
+  ear.lang = "en-IN";
+  let listening = false;
+  $("mic").hidden = false;
+  $("mic").onclick = () => listening ? ear.stop() : ear.start();
+  ear.onstart = () => { listening = true; $("mic").textContent = "Listening..."; };
+  ear.onend = () => { listening = false; $("mic").textContent = "Mic"; };
+  ear.onresult = e => {
+    $("message").value = ($("message").value + " " + e.results[0][0].transcript).trim().slice(0, 2000);
+  };
+  ear.onerror = e => { if (e.error === "not-allowed") show("ai error", "Allow the microphone to use voice typing."); };
+}
 $("message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } };
 document.querySelectorAll("#chips button").forEach(chip =>
   chip.onclick = () => { $("message").value = chip.textContent; $("form").requestSubmit(); });

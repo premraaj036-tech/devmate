@@ -8,6 +8,7 @@ Every visitor logs in with Google or a username and password, and sees only thei
 Safety: the web page cannot read, change or run any file on this computer.
 Visitors paste their own code and get a corrected copy back.
 """
+import json
 import logging
 import os
 import secrets
@@ -20,9 +21,10 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field
 
@@ -128,6 +130,46 @@ def as_chat(messages):
             chat.append({"role": m.type, "text": m.text,
                          "sources": sources if m.type == "ai" else []})
     return chat
+
+
+# What the page shows while a tool is working.
+STATUS = {"web_search": "Searching the web", "current_weather": "Checking the weather",
+          "search_docs": "Reading your documents"}
+
+
+def close_open_calls(agent, config):
+    """If a reply was stopped while a tool was running, mark it as stopped.
+    The model rejects a chat that has a tool call with no result."""
+    messages = agent.get_state(config).values.get("messages", [])
+    if messages and messages[-1].type == "ai" and messages[-1].tool_calls:
+        agent.update_state(config, {"messages": [
+            ToolMessage("Stopped by the user.", tool_call_id=c["id"], name=c["name"])
+            for c in messages[-1].tool_calls]}, as_node="tools")
+
+
+def stream_reply(agent, text, config):
+    """Yield one JSON line per event: status, text pieces, then the full answer."""
+    line = lambda **event: json.dumps(event) + "\n"
+    try:
+        close_open_calls(agent, config)
+        for chunk, _ in agent.stream({"messages": [("user", text)]}, config,
+                                     stream_mode="messages"):
+            if not isinstance(chunk, AIMessage):
+                continue  # tool results are not shown as they arrive
+            for call in chunk.tool_calls:
+                if call["name"] in STATUS:
+                    yield line(type="status", text=STATUS[call["name"]])
+            if chunk.text:
+                yield line(type="text", text=chunk.text)
+        messages = agent.get_state(config).values["messages"]
+        last = messages[-1]
+        answered = last.type == "ai" and last.text
+        yield line(type="done", answer=last.text if answered else
+                   "No answer came back. Please ask again.",
+                   sources=as_chat(messages)[-1]["sources"] if answered else [])
+    except Exception:
+        logging.exception("Chat failed")  # details stay in your terminal
+        yield line(type="error", text="DevMate could not answer. Please try again.")
 
 
 def create_app(model, database, access_code="", google_client_id="", daily_limit=50,
@@ -262,21 +304,15 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         text = body.message
         if body.code.strip():
             text += f"\n\nMy code:\n```\n{body.code}\n```"
-        try:
-            # Without this the model has to guess the date and whether it is day or night.
-            prompt = PROMPT + (f"\nThe user's local date and time: {body.now!r}. For weather or other "
-                               "live values, give one only if a source shows it for this time. "
-                               "Monthly averages and forecasts are not current readings; say which it is.")
-            timed = create_agent(model, tools=tools, system_prompt=prompt, checkpointer=memory)
-            result = timed.invoke({"messages": [("user", text)]}, config(who[0], body.session))
-        except Exception:
-            logging.exception("Chat failed")  # details stay in your terminal
-            raise HTTPException(502, "DevMate could not answer. Please try again.")
-        last = result["messages"][-1]
-        shown = as_chat(result["messages"])
-        sources = shown[-1]["sources"] if last.text else []
-        accounts.save_chat(who[0], body.session, body.message[:50])
-        return {"answer": last.text or "No answer came back. Please ask again.", "sources": sources}
+        # Without this the model has to guess the date and whether it is day or night.
+        prompt = PROMPT + (f"\nThe user's local date and time: {body.now!r}. For weather or other "
+                           "live values, give one only if a source shows it for this time. "
+                           "Monthly averages and forecasts are not current readings; say which it is.")
+        timed = create_agent(model, tools=tools, system_prompt=prompt, checkpointer=memory)
+        accounts.save_chat(who[0], body.session, body.message[:50])  # listed even if stopped
+        return StreamingResponse(stream_reply(timed, text, config(who[0], body.session)),
+                                 media_type="application/x-ndjson",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.post("/clear")
     def clear(body: Session, who=Depends(user)):
