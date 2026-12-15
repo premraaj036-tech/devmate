@@ -120,10 +120,10 @@
   <div id="chat" aria-live="polite"></div>
   <section id="hero">
     <h2>What shall we solve today?</h2>
-    <p>Search the live web, ask your own PDFs or fix your code.</p>
+    <p>Search the live web, ask your own files or fix your code.</p>
     <div id="chips">
       <button type="button">What is new in AI this week?</button>
-      <button type="button">Summarize my uploaded PDF</button>
+      <button type="button">Summarize my uploaded file</button>
       <button type="button">Explain Python decorators simply</button>
     </div>
   </section>
@@ -132,14 +132,14 @@
     <div class="box">
     <div class="row">
       <button id="toggle" type="button" aria-label="Add code">&lt;/&gt;</button>
-      <label class="file">PDF<input id="pdf" type="file" accept="application/pdf,.pdf" hidden></label>
+      <label class="file">Docs<input id="pdf" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp" hidden></label>
       <label class="file">File<input id="file" type="file" accept=".py,.js,.ts,.java,.c,.cpp,.html,.css,.json,.txt" hidden></label>
       <button id="mic" type="button" hidden>Mic</button>
       <textarea id="message" rows="1" maxlength="2000" placeholder="Ask anything..."></textarea>
       <button id="send">Send</button>
     </div>
     </div>
-    <p class="note">Questions, code, PDF text and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
+    <p class="note">Questions, code, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
 </main>
 <script>
@@ -411,14 +411,14 @@ async function listDocs() {
   try { docs = await api("/docs", {}); } catch (error) { return; }
   $("docs").replaceChildren();
   const title = document.createElement("h3");
-  title.textContent = docs.length ? "My PDFs (only you can see them)" : "No PDFs yet. Tap PDF to add one.";
+  title.textContent = docs.length ? "My files (only you can see them)" : "No files yet. Tap Docs to add one.";
   $("docs").append(title);
   docs.forEach(doc => {
     const row = document.createElement("div"), name = document.createElement("span"), remove = document.createElement("button");
     row.className = "row"; remove.type = "button";
-    name.textContent = `${doc.name} (${doc.pages} pages)`; remove.textContent = "Delete";
+    name.textContent = `${doc.name} (${doc.pages} ${doc.pages === 1 ? "part" : "parts"})`; remove.textContent = "Delete";
     remove.onclick = async () => {
-      if (!confirm("Delete this PDF for ever?")) return;
+      if (!confirm("Delete this file for ever?")) return;
       try { await api("/docs/delete", { id: doc.id }); listDocs(); } catch (error) { show("ai error", error.message); }
     };
     row.append(name, remove); $("docs").append(row);
@@ -433,7 +433,7 @@ $("pdf").onchange = async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file || window.thinking) return;
-  const note = show("ai", `Reading ${file.name.slice(0, 60)}... (large files take a minute)`);
+  const note = show("ai", `Reading ${file.name.slice(0, 60)}... (scans and large files can take a few minutes)`);
   window.thinking = true;
   try {
     const form = new FormData(); form.append("file", file);
@@ -441,7 +441,7 @@ $("pdf").onchange = async e => {
     if (reply.status === 401) askLogin();
     const data = await reply.json().catch(() => ({}));
     if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not upload that file.");
-    note.textContent = `Ready: ${data.name} (${data.pages} pages). Ask me about it.`;
+    note.textContent = `Ready: ${data.name}. Ask me about it.` + (data.note ? `\n${data.note}` : "");
     if (!$("docs").hidden) listDocs();
   } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
   window.thinking = false;

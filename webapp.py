@@ -30,7 +30,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field
 
 from accounts import Accounts
-from userdocs import BadPdf, UserDocs, search_tool
+from userdocs import MAX_BYTES, BadFile, UserDocs, search_tool
 from weather import current_weather
 from websearch import web_search
 
@@ -46,7 +46,7 @@ If the user shares code, explain the problem briefly and give the full corrected
 in one fenced code block. You cannot run code, so never say that you tested it.
 Only when the user asks about their documents or notes, use search_docs, answer only from what it returns and
 give the file name and page number. If it is not there, reply: Not found in your documents.
-If search_docs says there are no uploads, tell the user to tap the PDF button.
+If search_docs says there are no uploads, tell the user to tap the Docs button.
 For weather, always use current_weather, never web_search, and mention the time of the
 reading. If it fails, say you could not get live weather.
 If the user has not named a city in this chat, ask which city. Never guess a city.
@@ -183,7 +183,8 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
                google_check=verify_google, embeddings=None):
     memory = open_memory(database)
     accounts = Accounts(database)
-    docs = UserDocs(accounts, lambda: embeddings or GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL))
+    docs = UserDocs(accounts, lambda: embeddings or GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL),
+                    ocr_model=model)
     tools = [current_weather] + ([web_search] if os.getenv("TAVILY_API_KEY") else [])
     agent = create_agent(model, tools=tools, system_prompt=PROMPT, checkpointer=memory)  # for reading history
     recent = {}  # key -> times of recent requests
@@ -330,16 +331,16 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
     @app.post("/upload")
     def upload(file: UploadFile = File(...), who=Depends(user)):
         limit(("upload", who[0]), 5, 600, "Too many uploads. Wait a few minutes.")
-        data = file.file.read(5_000_001)
-        name = "".join(c for c in (file.filename or "document.pdf").replace("\\", "/").split("/")[-1]
-                       if c.isprintable())[:80] or "document.pdf"
+        data = file.file.read(MAX_BYTES + 1)
+        name = "".join(c for c in (file.filename or "document").replace("\\", "/").split("/")[-1]
+                       if c.isprintable())[:80] or "document"
         try:
             return docs.add(who[0], name, data)
-        except BadPdf as problem:
+        except BadFile as problem:
             raise HTTPException(400, str(problem))
         except Exception:
             logging.exception("Upload failed")
-            raise HTTPException(502, "Could not read that PDF right now. Please try again.")
+            raise HTTPException(502, "Could not read that file right now. Please try again.")
 
     @app.post("/docs/delete")
     def delete_doc(body: DocId, who=Depends(user)):

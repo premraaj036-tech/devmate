@@ -16,3 +16,5 @@ psycopg[binary,pool]
 google-auth
 requests
 python-multipart
+openpyxl
+python-docx
