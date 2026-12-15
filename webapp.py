@@ -71,7 +71,7 @@ USERNAME = r"^[A-Za-z0-9_.]{3,30}$"
 
 class Chat(BaseModel):
     session: str = Field(pattern=SESSION)
-    message: str = Field(min_length=1, max_length=2000)
+    message: str = Field(min_length=1, max_length=20000)
     code: str = Field(default="", max_length=20000)
     now: str = Field(default="", max_length=120)  # the visitor's local time
 

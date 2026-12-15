@@ -34,9 +34,8 @@
   .copy { font-size: 13px; padding: 6px 12px; }
   @keyframes in { from { opacity: 0; transform: translateY(14px) rotateX(-18deg); } }
   form { display: flex; flex-direction: column; gap: 8px; }
-  textarea, input { width: 100%; font: inherit; font-size: 16px; color: #eef; resize: vertical;
+  textarea, input { text-align: left; width: 100%; font: inherit; font-size: 16px; color: #eef; resize: vertical;
         background: rgba(12, 10, 32, .88); border: 1px solid rgba(160, 150, 255, .4); border-radius: 12px; padding: 10px 12px; }
-  #code { font-family: ui-monospace, monospace; max-height: 35vh; }
   .row { display: flex; gap: 8px; align-items: flex-end; }
   [hidden] { display: none !important; }
   #auth { position: relative; z-index: 1; height: 100%; overflow-y: auto; display: flex; padding: 16px; }
@@ -129,17 +128,15 @@
     </div>
   </section>
   <form id="form">
-    <textarea id="code" rows="4" placeholder="Paste your code here" hidden></textarea>
     <div class="box">
     <div class="row">
-      <button id="toggle" type="button" aria-label="Add code">&lt;/&gt;</button>
       <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css" hidden></label>
             <button id="mic" type="button" hidden>Mic</button>
-      <textarea id="message" rows="1" maxlength="2000" placeholder="Ask anything..."></textarea>
+      <textarea id="message" rows="1" maxlength="20000" placeholder="Ask anything, or paste your code..."></textarea>
       <button id="send">Send</button>
     </div>
     </div>
-    <p class="note">Questions, code, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
+    <p class="note">Your questions, code, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
 </main>
 <script>
@@ -208,7 +205,7 @@ async function api(path, body) {
 function askLogin() {
   token = ""; localStorage.removeItem("token");
   $("chat").replaceChildren(); $("chats").replaceChildren(); $("chats").hidden = true;
-  $("message").value = $("code").value = ""; $("who").textContent = ""; $("docs").replaceChildren(); $("docs").hidden = true;
+  $("message").value = ""; $("who").textContent = ""; $("docs").replaceChildren(); $("docs").hidden = true;
   document.querySelector("main").hidden = true; $("auth").hidden = false;
   if (creating) $("switch").onclick();  // always come back to the "Log in" form
 }
@@ -323,22 +320,22 @@ $("send").onclick = event => {
 };
 $("form").onsubmit = async event => {
   event.preventDefault();
-  const message = $("message").value.trim(), code = $("code").value;
+  const message = $("message").value.trim();
   if (!message || window.thinking) return;
-  show("human", code.trim() ? `${message}\n\`\`\`\n${code}\n\`\`\`` : message);
+  show("human", message);
   const box = show("ai", "Thinking...");
   window.thinking = true; stopper = new AbortController();
   $("send").textContent = "Stop";
-  $("message").value = $("code").value = ""; $("code").hidden = true;
+  $("message").value = "";
   try {
-    await streamChat({ message, code, now: new Date().toString().slice(0, 100) }, box, stopper.signal);
+    await streamChat({ message, now: new Date().toString().slice(0, 100) }, box, stopper.signal);
   } catch (error) {
     if (error.name === "AbortError") {
       if (box.textContent === "Thinking..." || box.textContent.endsWith("...")) box.textContent = "";
       box.append(box.textContent ? "\n(Stopped)" : "(Stopped)");
     } else {
       box.className = "msg ai error"; box.textContent = error.message;
-      $("message").value = message; $("code").value = code; $("code").hidden = !code;  // try again
+      $("message").value = message;  // so you can try again
     }
   }
   window.thinking = false; $("send").textContent = "Send";
@@ -369,7 +366,6 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("p
   box.style.setProperty("--ry", (e.clientX / innerWidth - .5) * tilt + "deg");
   box.style.setProperty("--rx", (.5 - e.clientY / innerHeight) * tilt + "deg");
 });
-$("toggle").onclick = () => $("code").hidden = !$("code").hidden;
 function openChat(id) {
   if (window.thinking) return;
   session = id; save();
@@ -428,8 +424,11 @@ $("attach").onchange = async e => {
   e.target.value = "";
   if (!file || window.thinking) return;
   if (CODE.test(file.name)) {
-    if (file.size > 20000) show("ai error", "That code file is too big. The limit is 20,000 characters.");
-    else { $("code").value = await file.text(); $("code").hidden = false; }
+    const text = await file.text();
+    const room = 20000 - $("message").value.length - 40;
+    if (text.length > room) show("ai error", "That code file is too long. The limit is about 15,000 characters.");
+    else $("message").value = ($("message").value.trim() + "\n\n```\n" + text.trimEnd() + "\n```\n").trimStart();
+    $("message").focus();
     return;
   }
   const note = show("ai", `Reading ${file.name.slice(0, 60)}... (scans and large files can take a few minutes)`);
