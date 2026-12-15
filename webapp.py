@@ -20,20 +20,22 @@ from collections import deque
 from pathlib import Path
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field
 
 from accounts import Accounts
-from rag import search_docs
+from userdocs import BadPdf, UserDocs, search_tool
 from weather import current_weather
 from websearch import web_search
 
 HERE = Path(__file__).resolve().parent
+EMBEDDING_MODEL = "gemini-embedding-001"
 MODEL = os.getenv("DEVMATE_MODEL", "google_genai:gemini-3.8-flash")
 PROMPT = """You are DevMate, a helpful general assistant on a web page. Help with any subject, such
 as study, coding, writing, maths, travel, health or daily life. Answer well-known facts
@@ -44,6 +46,7 @@ If the user shares code, explain the problem briefly and give the full corrected
 in one fenced code block. You cannot run code, so never say that you tested it.
 Only when the user asks about their documents or notes, use search_docs, answer only from what it returns and
 give the file name and page number. If it is not there, reply: Not found in your documents.
+If search_docs says there are no uploads, tell the user to tap the PDF button.
 For weather, always use current_weather, never web_search, and mention the time of the
 reading. If it fails, say you could not get live weather.
 If the user has not named a city in this chat, ask which city. Never guess a city.
@@ -75,6 +78,10 @@ class Chat(BaseModel):
 
 class Session(BaseModel):
     session: str = Field(pattern=SESSION)
+
+
+class DocId(BaseModel):
+    id: str = Field(pattern=r"^[a-f0-9]{16}$")
 
 
 class Signup(BaseModel):
@@ -173,11 +180,12 @@ def stream_reply(agent, text, config):
 
 
 def create_app(model, database, access_code="", google_client_id="", daily_limit=50,
-               google_check=verify_google):
+               google_check=verify_google, embeddings=None):
     memory = open_memory(database)
     accounts = Accounts(database)
-    tools = [search_docs, current_weather] + ([web_search] if os.getenv("TAVILY_API_KEY") else [])
-    agent = create_agent(model, tools=tools, system_prompt=PROMPT, checkpointer=memory)
+    docs = UserDocs(accounts, lambda: embeddings or GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL))
+    tools = [current_weather] + ([web_search] if os.getenv("TAVILY_API_KEY") else [])
+    agent = create_agent(model, tools=tools, system_prompt=PROMPT, checkpointer=memory)  # for reading history
     recent = {}  # key -> times of recent requests
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -308,11 +316,35 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         prompt = PROMPT + (f"\nThe user's local date and time: {body.now!r}. For weather or other "
                            "live values, give one only if a source shows it for this time. "
                            "Monthly averages and forecasts are not current readings; say which it is.")
-        timed = create_agent(model, tools=tools, system_prompt=prompt, checkpointer=memory)
+        mine = tools + [search_tool(docs, who[0])]  # this user's PDFs only
+        timed = create_agent(model, tools=mine, system_prompt=prompt, checkpointer=memory)
         accounts.save_chat(who[0], body.session, body.message[:50])  # listed even if stopped
         return StreamingResponse(stream_reply(timed, text, config(who[0], body.session)),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/docs")
+    def my_docs(who=Depends(user)):
+        return docs.list(who[0])
+
+    @app.post("/upload")
+    def upload(file: UploadFile = File(...), who=Depends(user)):
+        limit(("upload", who[0]), 5, 600, "Too many uploads. Wait a few minutes.")
+        data = file.file.read(5_000_001)
+        name = "".join(c for c in (file.filename or "document.pdf").replace("\\", "/").split("/")[-1]
+                       if c.isprintable())[:80] or "document.pdf"
+        try:
+            return docs.add(who[0], name, data)
+        except BadPdf as problem:
+            raise HTTPException(400, str(problem))
+        except Exception:
+            logging.exception("Upload failed")
+            raise HTTPException(502, "Could not read that PDF right now. Please try again.")
+
+    @app.post("/docs/delete")
+    def delete_doc(body: DocId, who=Depends(user)):
+        docs.delete(who[0], body.id)
+        return {"ok": True}
 
     @app.post("/clear")
     def clear(body: Session, who=Depends(user)):

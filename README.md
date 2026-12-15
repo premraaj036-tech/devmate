@@ -12,7 +12,9 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
 ## Features
 
 - **Agent with tools** (LangChain): web search, live weather and document search
-- **RAG over PDFs** with file name and page number, and a refusal when the answer is missing
+- **Your own PDFs (RAG)**: upload a PDF, ask questions and get the file name and page number;
+  each user's PDFs are private to them, and the answer is refused when it is not in the PDF
+- **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
 - **Command-line coding agent**: reads code, runs tests and writes files only after approval
 - **Multi-agent mode** (LangGraph): planner, coder, tester and reviewer
@@ -28,7 +30,7 @@ Browser / Android app
   LangChain agent (Gemini)
         |---- web_search       (Tavily)
         |---- current_weather  (Open-Meteo)
-        |---- search_docs      (PDF chunks + embeddings)
+        |---- search_docs      (the user's own PDF pieces + embeddings, in Postgres)
 ```
 
 ## Measured results
@@ -62,7 +64,8 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 - The web app has no tool that reads, writes or runs files on the server, and never runs visitors' code.
 - Passwords are stored as salted scrypt hashes, and login tokens as SHA-256 hashes.
-- Each chat is tied to the logged-in user, so users cannot open each other's chats.
+- Each chat and each PDF is tied to the logged-in user, so users cannot open each other's.
+- Uploads are limited: PDF only, 5 MB, 100 pages, 5 files per user, and a few uploads every 10 minutes.
 - Keys are read from environment variables and are not in the repository.
 
 ## Run it yourself
@@ -90,8 +93,8 @@ Optional environment variables:
 
 ## Limits and next steps
 
-- No password reset or account deletion yet.
+- No password reset or account deletion yet. Scanned (picture-only) PDFs cannot be read.
 - Answers can be wrong; check anything important.
-- Planned: thumbs up / down feedback that feeds the evaluation suite, and streaming replies.
+- Planned: thumbs up / down feedback that feeds the evaluation suite, and automatic tests on every push.
 
 Weather data by [Open-Meteo](https://open-meteo.com/).

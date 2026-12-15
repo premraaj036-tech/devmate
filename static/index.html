@@ -46,6 +46,9 @@
   .link { background: none; box-shadow: none; color: #9ee9ff; padding: 4px; }
   #who { font-size: 12px; opacity: .7; }
   #chats { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+  #docs { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px; font-size: 14px; }
+  #docs h3 { font-size: 14px; opacity: .75; font-weight: 600; }
+  #docs .row span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; align-self: center; }
   #chats .row button:first-child { flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* 3D search box */
   #hero { display: none; text-align: center; }
@@ -113,13 +116,14 @@
     <button id="logout" type="button">Log out</button></div></header>
   <div id="who"></div>
   <div id="chats" hidden></div>
+  <div id="docs" hidden></div>
   <div id="chat" aria-live="polite"></div>
   <section id="hero">
     <h2>What shall we solve today?</h2>
-    <p>Search the live web, ask your documents or fix your code.</p>
+    <p>Search the live web, ask your own PDFs or fix your code.</p>
     <div id="chips">
       <button type="button">What is new in AI this week?</button>
-      <button type="button">What do my notes say about tuples?</button>
+      <button type="button">Summarize my uploaded PDF</button>
       <button type="button">Explain Python decorators simply</button>
     </div>
   </section>
@@ -128,13 +132,14 @@
     <div class="box">
     <div class="row">
       <button id="toggle" type="button" aria-label="Add code">&lt;/&gt;</button>
+      <label class="file">PDF<input id="pdf" type="file" accept="application/pdf,.pdf" hidden></label>
       <label class="file">File<input id="file" type="file" accept=".py,.js,.ts,.java,.c,.cpp,.html,.css,.json,.txt" hidden></label>
       <button id="mic" type="button" hidden>Mic</button>
       <textarea id="message" rows="1" maxlength="2000" placeholder="Ask anything..."></textarea>
       <button id="send">Send</button>
     </div>
     </div>
-    <p class="note">Questions, code and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
+    <p class="note">Questions, code, PDF text and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
 </main>
 <script>
@@ -203,7 +208,7 @@ async function api(path, body) {
 function askLogin() {
   token = ""; localStorage.removeItem("token");
   $("chat").replaceChildren(); $("chats").replaceChildren(); $("chats").hidden = true;
-  $("message").value = $("code").value = ""; $("who").textContent = "";
+  $("message").value = $("code").value = ""; $("who").textContent = ""; $("docs").replaceChildren(); $("docs").hidden = true;
   document.querySelector("main").hidden = true; $("auth").hidden = false;
   if (creating) $("switch").onclick();  // always come back to the "Log in" form
 }
@@ -401,8 +406,46 @@ async function listChats() {
     $("chats").append(row);
   });
 }
+async function listDocs() {
+  let docs;
+  try { docs = await api("/docs", {}); } catch (error) { return; }
+  $("docs").replaceChildren();
+  const title = document.createElement("h3");
+  title.textContent = docs.length ? "My PDFs (only you can see them)" : "No PDFs yet. Tap PDF to add one.";
+  $("docs").append(title);
+  docs.forEach(doc => {
+    const row = document.createElement("div"), name = document.createElement("span"), remove = document.createElement("button");
+    row.className = "row"; remove.type = "button";
+    name.textContent = `${doc.name} (${doc.pages} pages)`; remove.textContent = "Delete";
+    remove.onclick = async () => {
+      if (!confirm("Delete this PDF for ever?")) return;
+      try { await api("/docs/delete", { id: doc.id }); listDocs(); } catch (error) { show("ai error", error.message); }
+    };
+    row.append(name, remove); $("docs").append(row);
+  });
+}
 $("new").onclick = () => openChat(newId());
-$("list").onclick = () => { $("chats").hidden = !$("chats").hidden; if (!$("chats").hidden) listChats(); };
+$("list").onclick = () => {
+  $("chats").hidden = $("docs").hidden = !$("chats").hidden;
+  if (!$("chats").hidden) { listChats(); listDocs(); }
+};
+$("pdf").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file || window.thinking) return;
+  const note = show("ai", `Reading ${file.name.slice(0, 60)}... (large files take a minute)`);
+  window.thinking = true;
+  try {
+    const form = new FormData(); form.append("file", file);
+    const reply = await fetch("/upload", { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
+    if (reply.status === 401) askLogin();
+    const data = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not upload that file.");
+    note.textContent = `Ready: ${data.name} (${data.pages} pages). Ask me about it.`;
+    if (!$("docs").hidden) listDocs();
+  } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
+  window.thinking = false;
+};
 start();
 </script>
 <script type="module">

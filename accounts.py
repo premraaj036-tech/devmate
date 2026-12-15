@@ -61,6 +61,15 @@ class Accounts:
         with self.lock:
             return self.db.execute(sql, values).fetchall()
 
+    def run_many(self, sql, rows):
+        """Run one statement for many rows in one go."""
+        if self.pool:
+            with self.pool.connection() as connection:
+                connection.cursor().executemany(sql.replace("?", "%s"), rows)
+            return
+        with self.lock:
+            self.db.executemany(sql, rows)
+
     def add_user(self, user_id, name, password=None):
         """False if that user already exists."""
         rows = self.run("INSERT INTO dm_users (id, name, pwhash) VALUES (?, ?, ?)"
