@@ -20,6 +20,7 @@
   h1 { font-size: 26px; letter-spacing: 1px; text-shadow: 0 2px 0 #5b4bd6, 0 4px 0 #35288f, 0 10px 24px #000; }
   button, .file { font: inherit; color: #fff; background: linear-gradient(135deg, #7c5cff, #16b8d9);
          border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; box-shadow: 0 4px 0 #2b2170; }
+  button, .file { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2b2170; }
   button:disabled { opacity: .5; }
   #chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
@@ -49,7 +50,7 @@
   #docs { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px; font-size: 14px; }
   #docs h3 { font-size: 14px; opacity: .75; font-weight: 600; }
   #docs .row span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; align-self: center; }
-  #chats .row button:first-child { flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #chats .row button:first-child { flex: 1; justify-content: flex-start; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   /* 3D search box */
   #hero { display: none; text-align: center; }
   #hero h2 { font-size: clamp(28px, 7vw, 46px); line-height: 1.15; margin-bottom: 8px;
