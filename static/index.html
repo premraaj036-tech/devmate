@@ -132,9 +132,8 @@
     <div class="box">
     <div class="row">
       <button id="toggle" type="button" aria-label="Add code">&lt;/&gt;</button>
-      <label class="file">Docs<input id="pdf" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp" hidden></label>
-      <label class="file">File<input id="file" type="file" accept=".py,.js,.ts,.java,.c,.cpp,.html,.css,.json,.txt" hidden></label>
-      <button id="mic" type="button" hidden>Mic</button>
+      <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css" hidden></label>
+            <button id="mic" type="button" hidden>Mic</button>
       <textarea id="message" rows="1" maxlength="2000" placeholder="Ask anything..."></textarea>
       <button id="send">Send</button>
     </div>
@@ -370,13 +369,6 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("p
   box.style.setProperty("--rx", (.5 - e.clientY / innerHeight) * tilt + "deg");
 });
 $("toggle").onclick = () => $("code").hidden = !$("code").hidden;
-$("file").onchange = async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  if (file.size > 20000) show("ai error", "That file is too big. The limit is 20,000 characters.");
-  else { $("code").value = await file.text(); $("code").hidden = false; }
-  e.target.value = "";
-};
 function openChat(id) {
   if (window.thinking) return;
   session = id; save();
@@ -429,10 +421,16 @@ $("list").onclick = () => {
   $("chats").hidden = $("docs").hidden = !$("chats").hidden;
   if (!$("chats").hidden) { listChats(); listDocs(); }
 };
-$("pdf").onchange = async e => {
+const CODE = /\.(py|js|ts|java|c|cpp|html|css)$/i;  // these go into the code box; the rest are uploaded
+$("attach").onchange = async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file || window.thinking) return;
+  if (CODE.test(file.name)) {
+    if (file.size > 20000) show("ai error", "That code file is too big. The limit is 20,000 characters.");
+    else { $("code").value = await file.text(); $("code").hidden = false; }
+    return;
+  }
   const note = show("ai", `Reading ${file.name.slice(0, 60)}... (scans and large files can take a few minutes)`);
   window.thinking = true;
   try {
