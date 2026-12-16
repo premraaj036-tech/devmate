@@ -358,11 +358,15 @@ if (Speech) {
 }
 // The box grows as you type (up to 40% of the screen) and then scrolls.
 const grow = () => {
-  const box = $("message");
+  const box = $("message"), most = innerHeight * 0.4;
   box.style.height = "auto";
-  box.style.height = Math.min(box.scrollHeight, innerHeight * 0.4) + "px";
+  const border = box.offsetHeight - box.clientHeight;  // scrollHeight leaves out the border
+  const wanted = box.scrollHeight + border;
+  box.style.height = Math.min(wanted, most) + "px";
+  box.style.overflowY = wanted > most ? "auto" : "hidden";  // a scrollbar only when really needed
 };
 $("message").addEventListener("input", grow);
+grow();
 addEventListener("resize", grow);
 $("message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } };
 document.querySelectorAll("#chips button").forEach(chip =>
