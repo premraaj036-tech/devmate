@@ -6,17 +6,3 @@ langchain-text-splitters
 pypdf
 numpy
 pytest
-mcp<2
-langchain-mcp-adapters
-fastapi
-uvicorn
-httpx
-langgraph-checkpoint-postgres
-psycopg[binary,pool]
-google-auth
-requests
-python-multipart
-openpyxl
-python-docx
-fpdf2
-uharfbuzz
