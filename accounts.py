@@ -9,6 +9,7 @@ import threading
 import time
 
 LOGIN_DAYS = 30
+RESET_MINUTES = 30
 TABLES = (
     "CREATE TABLE IF NOT EXISTS dm_users (id TEXT PRIMARY KEY, name TEXT NOT NULL, pwhash TEXT)",
     "CREATE TABLE IF NOT EXISTS dm_logins (token TEXT PRIMARY KEY, user_id TEXT NOT NULL,"
@@ -20,6 +21,8 @@ TABLES = (
     " comment TEXT NOT NULL, created BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS dm_usage (user_id TEXT NOT NULL, day TEXT NOT NULL,"
     " used INTEGER NOT NULL, PRIMARY KEY (user_id, day))",
+    "CREATE TABLE IF NOT EXISTS dm_resets (token TEXT PRIMARY KEY, user_id TEXT NOT NULL,"
+    " expires BIGINT NOT NULL)",
 )
 
 
@@ -54,6 +57,14 @@ class Accounts:
             self.lock = threading.Lock()
         for table in TABLES:
             self.run(table)
+        self.add_column("dm_users", "email", "TEXT")  # accounts made before password reset
+
+    def add_column(self, table, column, kind):
+        """Add a column to a table made by an older version. Does nothing if it is there."""
+        if self.pool:
+            self.run(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {kind}")
+        elif column not in [row[1] for row in self.run(f"PRAGMA table_info({table})")]:
+            self.run(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
 
     def run(self, sql, *values):
         """Run one statement and return its rows. Values are passed apart from the SQL."""
@@ -73,12 +84,50 @@ class Accounts:
         with self.lock:
             self.db.executemany(sql, rows)
 
-    def add_user(self, user_id, name, password=None):
+    def add_user(self, user_id, name, password=None, email=""):
         """False if that user already exists."""
-        rows = self.run("INSERT INTO dm_users (id, name, pwhash) VALUES (?, ?, ?)"
+        rows = self.run("INSERT INTO dm_users (id, name, pwhash, email) VALUES (?, ?, ?, ?)"
                         " ON CONFLICT (id) DO NOTHING RETURNING id",
-                        user_id, name, hash_password(password) if password else None)
+                        user_id, name, hash_password(password) if password else None, email or None)
         return bool(rows)
+
+    def has_password(self, user_id):
+        """True for username and password accounts, False for Google accounts."""
+        rows = self.run("SELECT pwhash FROM dm_users WHERE id = ?", user_id)
+        return bool(rows and rows[0][0])
+
+    def email_of(self, user_id):
+        rows = self.run("SELECT email FROM dm_users WHERE id = ?", user_id)
+        return (rows[0][0] or "") if rows else ""
+
+    def set_email(self, user_id, email):
+        self.run("UPDATE dm_users SET email = ? WHERE id = ?", email or None, user_id)
+
+    def new_reset(self, user_id):
+        """A one-time token for a new password. Only its hash is stored. Older tokens stop working."""
+        token = secrets.token_urlsafe(32)
+        now = int(time.time())
+        self.run("DELETE FROM dm_resets WHERE expires < ? OR user_id = ?", now, user_id)
+        self.run("INSERT INTO dm_resets (token, user_id, expires) VALUES (?, ?, ?)",
+                 digest(token), user_id, now + RESET_MINUTES * 60)
+        return token
+
+    def use_reset(self, token, password):
+        """Set the new password if the token is real and not used or expired. The token can
+        be used once only, and every device is logged out. Returns True if it worked."""
+        rows = self.run("DELETE FROM dm_resets WHERE token = ? AND expires > ? RETURNING user_id",
+                        digest(token), int(time.time()))
+        if not rows:
+            return False
+        user_id = rows[0][0]
+        self.run("UPDATE dm_users SET pwhash = ? WHERE id = ? AND pwhash IS NOT NULL",
+                 hash_password(password), user_id)
+        self.run("DELETE FROM dm_resets WHERE user_id = ?", user_id)
+        self.end_all_logins(user_id)
+        return True
+
+    def end_all_logins(self, user_id):
+        self.run("DELETE FROM dm_logins WHERE user_id = ?", user_id)
 
     def exists(self, user_id):
         return bool(self.run("SELECT 1 FROM dm_users WHERE id = ?", user_id))
@@ -107,6 +156,10 @@ class Accounts:
     def end_login(self, token):
         self.run("DELETE FROM dm_logins WHERE token = ?", digest(token))
 
+    def sessions(self, user_id):
+        """Every chat id of this user (the list shown on the page stops at 100)."""
+        return [row[0] for row in self.run("SELECT session FROM dm_chats WHERE user_id = ?", user_id)]
+
     def save_chat(self, user_id, session, title):
         self.run("INSERT INTO dm_chats (user_id, session, title, updated) VALUES (?, ?, ?, ?)"
                  " ON CONFLICT (user_id, session) DO UPDATE SET updated = excluded.updated",
@@ -132,3 +185,24 @@ class Accounts:
         return self.run("INSERT INTO dm_usage (user_id, day, used) VALUES (?, ?, 1)"
                         " ON CONFLICT (user_id, day) DO UPDATE SET used = dm_usage.used + 1"
                         " RETURNING used", user_id, day)[0][0]
+
+    def export(self, user_id):
+        """What this file keeps about the user, apart from chat text and files."""
+        who = self.run("SELECT name, email, pwhash IS NOT NULL FROM dm_users WHERE id = ?", user_id)
+        name, email, has_password = who[0] if who else ("", None, False)
+        feedback = self.run("SELECT session, rating, question, answer, comment, created FROM dm_feedback"
+                            " WHERE user_id = ? ORDER BY created", user_id)
+        usage = self.run("SELECT day, used FROM dm_usage WHERE user_id = ? ORDER BY day", user_id)
+        return {
+            "account": {"name": name, "email": email or "", "login": "password" if has_password else "Google"},
+            "feedback": [{"chat": s, "rating": "good" if r > 0 else "wrong", "question": q, "answer": a,
+                          "comment": c, "time": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(t))}
+                         for s, r, q, a, c, t in feedback],
+            "messages_per_day": {day: used for day, used in usage},
+        }
+
+    def delete_user(self, user_id):
+        """Remove the account and everything in this file that belongs to it."""
+        for table in ("dm_resets", "dm_logins", "dm_chats", "dm_feedback", "dm_usage"):
+            self.run(f"DELETE FROM {table} WHERE user_id = ?", user_id)
+        self.run("DELETE FROM dm_users WHERE id = ?", user_id)

@@ -21,6 +21,8 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
   a backup model if the main one fails, and clear messages when a limit is reached
 - **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
+- **Your data, your control**: password reset by email, download all your data as a file, delete your account
+  (chats, files, ratings and logins are removed), and a plain-language privacy page at `/privacy`
 - **Command-line coding agent**: reads code, runs tests and writes files only after approval
 - **Multi-agent mode** (LangGraph): planner, coder, tester and reviewer
 - **MCP server** that exposes git and document tools
@@ -67,8 +69,8 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 40+ automatic tests on every push (GitHub Actions). They use fake models, so they need no
-API key: login and privacy between users, file upload for every type, streaming, errors, the backup model
+`pytest` runs 59 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+API key: login, password reset, account deletion and privacy between users, file upload for every type, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 
 ## Security
@@ -78,6 +80,11 @@ and the weather tool. `evals.py` is separate: it needs a real model and checks a
 - Each chat and each PDF is tied to the logged-in user, so users cannot open each other's.
 - Uploads are limited: 15 MB, 10 files per user, a few uploads every 10 minutes, and zip files that
   unpack to something huge are refused.
+- Password reset links are random, stored hashed, valid for 30 minutes, work once, and log every device out.
+  The link address comes from a setting (`PUBLIC_URL`), never from the request, and a reset request looks the
+  same whether or not the account exists.
+- Deleting an account removes its rows from every table and its chat memory; downloads and deletions need
+  the password.
 - Keys are read from environment variables and are not in the repository.
 
 ## Run it yourself
@@ -103,11 +110,14 @@ Optional environment variables:
 | `GOOGLE_CLIENT_ID` | turns on Google sign-in |
 | `DAILY_LIMIT` | messages per user per day (default 50) |
 | `DEVMATE_FALLBACK_MODEL` | backup model used if the main one fails |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (`SMTP_PORT`, default 587) | email service for password reset; without them reset is off |
+| `PUBLIC_URL` | the site address used in reset links, e.g. `https://devmate-x38y.onrender.com` |
+| `CONTACT_EMAIL` | contact shown on the privacy page |
 
 ## Limits and next steps
 
-- No password reset or account deletion yet. Files are limited to 15 MB because of the free server; the first 30 scanned pages of a file are read.
+- Password reset needs an email saved on the account (older accounts can add one under Account). Files are limited to 15 MB because of the free server; the first 30 scanned pages of a file are read.
 - Answers can be wrong; check anything important.
-- Planned: password reset, account deletion, a privacy page, a Python Run button and a GitHub connector.
+- Planned: a Python Run button, a GitHub connector and memory the user controls.
 
 Weather data by [Open-Meteo](https://open-meteo.com/).

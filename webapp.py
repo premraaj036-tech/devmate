@@ -8,9 +8,11 @@ Every visitor logs in with Google or a username and password, and sees only thei
 Safety: the web page cannot read, change or run any file on this computer.
 Visitors paste their own code and get a corrected copy back.
 """
+import html
 import json
 import logging
 import os
+import re
 import secrets
 import socket
 import sqlite3
@@ -20,8 +22,8 @@ from collections import deque
 from pathlib import Path
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelFallbackMiddleware
 from langchain.chat_models import init_chat_model
@@ -30,7 +32,8 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field
 
-from accounts import Accounts
+from accounts import RESET_MINUTES, Accounts
+from mailer import Mailer
 from userdocs import MAX_BYTES, BadFile, UserDocs, search_tool
 from weather import current_weather
 from websearch import web_search
@@ -49,7 +52,7 @@ If the user shares code, explain the problem briefly and give the full corrected
 in one fenced code block. You cannot run code, so never say that you tested it.
 Only when the user asks about their documents or notes, use search_docs, answer only from what it returns and
 give the file name and page number. If it is not there, reply: Not found in your documents.
-If search_docs says there are no uploads, tell the user to tap the Docs button.
+If search_docs says there are no uploads, tell the user to tap + Attach.
 For weather, always use current_weather, never web_search, and mention the time of the
 reading. If it fails, say you could not get live weather.
 If the user has not named a city in this chat, ask which city. Never guess a city.
@@ -70,6 +73,7 @@ ASSET_LINKS = [{
 }]
 SESSION = r"^[a-f0-9]{32}$"  # a long random id made by the browser
 USERNAME = r"^[A-Za-z0-9_.]{3,30}$"
+EMAIL = re.compile(r"^[^@\s<>\"',;]{1,64}@[^@\s<>\"',;]{1,190}\.[^@\s<>\"',;]{2,63}$")
 
 
 class Chat(BaseModel):
@@ -99,11 +103,31 @@ class Signup(BaseModel):
     username: str = Field(pattern=USERNAME)
     password: str = Field(min_length=8, max_length=128)
     invite: str = Field(default="", max_length=200)
+    email: str = Field(default="", max_length=254)  # optional; needed only to reset a password
 
 
 class Login(BaseModel):
     username: str = Field(min_length=1, max_length=30)
     password: str = Field(min_length=1, max_length=128)
+
+
+class Forgot(BaseModel):
+    username: str = Field(min_length=1, max_length=30)
+
+
+class Reset(BaseModel):
+    token: str = Field(pattern=r"^[A-Za-z0-9_-]{20,100}$")
+    password: str = Field(min_length=8, max_length=128)
+
+
+class NewEmail(BaseModel):
+    email: str = Field(max_length=254)  # empty removes it
+    password: str = Field(min_length=1, max_length=128)
+
+
+class DeleteAccount(BaseModel):
+    password: str = Field(default="", max_length=128)  # password accounts
+    confirm: str = Field(default="", max_length=20)    # Google accounts type DELETE
 
 
 class Google(BaseModel):
@@ -117,6 +141,22 @@ def verify_google(credential, client_id):
     from google.oauth2 import id_token
 
     return id_token.verify_oauth2_token(credential, requests.Request(), client_id)
+
+
+def clean_email(text):
+    """The email in lower case, "" if none was given. Raises a message the page can show."""
+    text = text.strip().lower()
+    if text and not EMAIL.match(text):
+        raise HTTPException(400, "That email address does not look right.")
+    return text
+
+
+def hide_email(email):
+    """a***@gmail.com, so the page can show which address is saved without showing all of it."""
+    if not email:
+        return ""
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}***@{domain}"
 
 
 def open_memory(database):
@@ -201,7 +241,11 @@ def stream_reply(agent, text, config):
 
 
 def create_app(model, database, access_code="", google_client_id="", daily_limit=50,
-               google_check=verify_google, embeddings=None, fallback=None):
+               google_check=verify_google, embeddings=None, fallback=None, mailer=None,
+               public_url="http://localhost:8000", contact=""):
+    """mailer: sends reset emails (None turns password reset off).
+    public_url: the address people use, put in reset links. It is set by you and never taken
+    from the request, so nobody can make DevMate email a link to another website."""
     memory = open_memory(database)
     accounts = Accounts(database)
     docs = UserDocs(accounts, lambda: embeddings or GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL),
@@ -243,14 +287,16 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
 
     @app.get("/config")
     def settings():
-        return {"google_client_id": google_client_id, "invite_required": bool(access_code)}
+        return {"google_client_id": google_client_id, "invite_required": bool(access_code),
+                "reset_enabled": mailer is not None}
 
     @app.post("/signup")
     def signup(body: Signup):
         limit("auth", 30)
         check_invite(body.invite)
         name = body.username.lower()
-        if not accounts.add_user(f"p:{name}", name, body.password):
+        email = clean_email(body.email)
+        if not accounts.add_user(f"p:{name}", name, body.password, email):
             raise HTTPException(409, "That username is taken.")
         return logged_in(f"p:{name}", name)
 
@@ -293,7 +339,89 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
 
     @app.post("/me")
     def me(who=Depends(user)):
-        return {"name": who[1]}
+        return {"name": who[1], "email": hide_email(accounts.email_of(who[0])),
+                "password_account": accounts.has_password(who[0])}
+
+    def send_reset(name):
+        """Runs after the reply is sent, so the reply looks the same whether or not the
+        account exists (nobody can find out which usernames are taken)."""
+        try:
+            user_id = f"p:{name}"
+            email = accounts.email_of(user_id)
+            if not email or not accounts.has_password(user_id):
+                return
+            link = f"{public_url.rstrip('/')}/#reset={accounts.new_reset(user_id)}"
+            mailer.send(email, "Reset your DevMate password",
+                        f"Hi {name},\n\nSomeone asked to reset the password of your DevMate account "
+                        f"\"{name}\". To choose a new password, open this link within "
+                        f"{RESET_MINUTES} minutes:\n\n{link}\n\nIf it was not you, ignore this email. "
+                        "Your password stays the same.\n")
+        except Exception:
+            logging.exception("Could not send the reset email")
+
+    @app.post("/forgot")
+    def forgot(body: Forgot, later: BackgroundTasks):
+        if mailer is None:
+            raise HTTPException(404, "Password reset is not set up on this site.")
+        name = body.username.strip().lower()
+        limit("forgot", 20)
+        limit(("forgot", name), 3, 3600, "Too many reset requests for that name. Try again in an hour.")
+        later.add_task(send_reset, name)
+        return {"ok": True}
+
+    @app.post("/reset")
+    def reset(body: Reset):
+        limit("reset", 30)
+        if not accounts.use_reset(body.token, body.password):
+            raise HTTPException(400, "This reset link is not valid any more. Ask for a new one.")
+        return {"ok": True}
+
+    @app.post("/email")
+    def change_email(body: NewEmail, who=Depends(user)):
+        limit(("account", who[0]), 5, 900, "Too many tries. Wait 15 minutes.")
+        email = clean_email(body.email)
+        if not accounts.has_password(who[0]):
+            raise HTTPException(400, "Google accounts do not use a password, so no email is needed.")
+        if not accounts.check_password(who[0], body.password):
+            raise HTTPException(403, "Wrong password.")
+        accounts.set_email(who[0], email)
+        return {"email": hide_email(email)}
+
+    @app.post("/account/export")
+    def export(who=Depends(user)):
+        limit(("export", who[0]), 3, 600, "Too many downloads. Wait a few minutes.")
+        chats = []
+        for session in accounts.sessions(who[0]):
+            messages = agent.get_state(config(who[0], session)).values.get("messages", [])
+            title = next((c["title"] for c in accounts.chats(who[0]) if c["id"] == session), "")
+            chats.append({"title": title, "messages": [
+                {"from": "you" if m["role"] == "human" else "DevMate", "text": m["text"]}
+                for m in as_chat(messages)]})
+        data = {"about": "Your data from DevMate. Passwords are not included; they are stored only as hashes.",
+                **accounts.export(who[0]), "chats": chats, "files": docs.export(who[0])}
+        return JSONResponse(data, headers={"Content-Disposition": 'attachment; filename="devmate-my-data.json"',
+                                           "Cache-Control": "no-store"})
+
+    @app.post("/account/delete")
+    def delete_account(body: DeleteAccount, who=Depends(user)):
+        limit(("account", who[0]), 5, 900, "Too many tries. Wait 15 minutes.")
+        if accounts.has_password(who[0]):
+            if not accounts.check_password(who[0], body.password):
+                raise HTTPException(403, "Wrong password.")
+        elif body.confirm != "DELETE":
+            raise HTTPException(400, "Type DELETE to confirm.")
+        for session in accounts.sessions(who[0]):
+            memory.delete_thread(f"web-{who[0]}-{session}")
+        docs.delete_all(who[0])
+        accounts.delete_user(who[0])
+        return {"ok": True}
+
+    @app.get("/privacy")
+    def privacy():
+        where = html.escape(contact) if contact else (
+            'open an issue on <a href="https://github.com/premraaj036-tech/devmate/issues">the project page on GitHub</a>')
+        page = (HERE / "static" / "privacy.html").read_text(encoding="utf-8").replace("{{CONTACT}}", where)
+        return HTMLResponse(page)
 
     @app.post("/chats")
     def chats(who=Depends(user)):
@@ -402,13 +530,17 @@ def main():
     database = os.getenv("DATABASE_URL") or HERE / "chat_history.db"
     google_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     backup = os.getenv("DEVMATE_FALLBACK_MODEL", "").strip()
+    mailer = Mailer.from_env()
     app = create_app(init_chat_model(MODEL), database, code, google_id,
                      int(os.getenv("DAILY_LIMIT", "50")),
-                     fallback=init_chat_model(backup) if backup else None)
+                     fallback=init_chat_model(backup) if backup else None, mailer=mailer,
+                     public_url=os.getenv("PUBLIC_URL", "http://localhost:8000"),
+                     contact=os.getenv("CONTACT_EMAIL", "").strip())
     print("History:", "online database" if os.getenv("DATABASE_URL") else "chat_history.db")
     print("Web search:", "on" if os.getenv("TAVILY_API_KEY") else "off (set TAVILY_API_KEY)")
     print("Backup model:", backup or "off (set DEVMATE_FALLBACK_MODEL)")
     print("Google login:", "on" if google_id else "off (set GOOGLE_CLIENT_ID)")
+    print("Password reset email:", "on" if mailer else "off (set SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM)")
     print("\nOn this laptop:  http://localhost:8000")
     if phone:
         print(f"On your phone:   http://{wifi_address()}:8000")

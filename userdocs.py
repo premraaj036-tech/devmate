@@ -262,6 +262,19 @@ class UserDocs:
         self.db.run("DELETE FROM dm_pieces WHERE user_id = ? AND doc_id = ?", user_id, doc_id)
         self.db.run("DELETE FROM dm_docs WHERE user_id = ? AND doc_id = ?", user_id, doc_id)
 
+    def delete_all(self, user_id):
+        self.db.run("DELETE FROM dm_pieces WHERE user_id = ?", user_id)
+        self.db.run("DELETE FROM dm_docs WHERE user_id = ?", user_id)
+
+    def export(self, user_id):
+        """The text kept for each file (not the numbers used for searching)."""
+        out = []
+        for doc in self.list(user_id):
+            parts = self.db.run("SELECT page, body FROM dm_pieces WHERE user_id = ? AND doc_id = ?"
+                                " ORDER BY page", user_id, doc["id"])
+            out.append({"name": doc["name"], "parts": [{"page": p, "text": t} for p, t in parts]})
+        return out
+
     def search(self, user_id, query, count=4):
         rows = self.db.run(
             "SELECT d.name, p.page, p.body, p.vector FROM dm_pieces p JOIN dm_docs d"
