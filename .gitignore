@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 .pytest_cache/
+feedback_cases.*
 .env
 chat_history.db*
 docs_index_*.json
