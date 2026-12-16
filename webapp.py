@@ -23,6 +23,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware
 from langchain.chat_models import init_chat_model
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_core.messages import AIMessage, ToolMessage
@@ -80,6 +81,14 @@ class Chat(BaseModel):
 
 class Session(BaseModel):
     session: str = Field(pattern=SESSION)
+
+
+class Feedback(BaseModel):
+    session: str = Field(pattern=SESSION)
+    rating: str = Field(pattern=r"^(up|down)$")
+    question: str = Field(default="", max_length=20000)
+    answer: str = Field(default="", max_length=20000)
+    comment: str = Field(default="", max_length=500)
 
 
 class DocId(BaseModel):
@@ -156,6 +165,16 @@ def close_open_calls(agent, config):
             for c in messages[-1].tool_calls]}, as_node="tools")
 
 
+def friendly(error):
+    """A short message the user can act on. The real error stays in the logs."""
+    text = f"{type(error).__name__} {error}".lower()
+    if any(word in text for word in ("429", "quota", "resource_exhausted", "rate limit", "ratelimit")):
+        return "DevMate has used up its free AI limit for now. Please try again in a few minutes."
+    if any(word in text for word in ("timeout", "timed out", "503", "unavailable", "overloaded")):
+        return "The AI service is busy right now. Please try again in a moment."
+    return "DevMate could not answer. Please try again."
+
+
 def stream_reply(agent, text, config):
     """Yield one JSON line per event: status, text pieces, then the full answer."""
     line = lambda **event: json.dumps(event) + "\n"
@@ -176,13 +195,13 @@ def stream_reply(agent, text, config):
         yield line(type="done", answer=last.text if answered else
                    "No answer came back. Please ask again.",
                    sources=as_chat(messages)[-1]["sources"] if answered else [])
-    except Exception:
+    except Exception as error:
         logging.exception("Chat failed")  # details stay in your terminal
-        yield line(type="error", text="DevMate could not answer. Please try again.")
+        yield line(type="error", text=friendly(error))
 
 
 def create_app(model, database, access_code="", google_client_id="", daily_limit=50,
-               google_check=verify_google, embeddings=None):
+               google_check=verify_google, embeddings=None, fallback=None):
     memory = open_memory(database)
     accounts = Accounts(database)
     docs = UserDocs(accounts, lambda: embeddings or GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL),
@@ -320,11 +339,21 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
                            "live values, give one only if a source shows it for this time. "
                            "Monthly averages and forecasts are not current readings; say which it is.")
         mine = tools + [search_tool(docs, who[0])]  # this user's PDFs only
-        timed = create_agent(model, tools=mine, system_prompt=prompt, checkpointer=memory)
+        # If the main model fails (for example its free limit is used up), the backup answers.
+        backup = [ModelFallbackMiddleware(fallback)] if fallback else []
+        timed = create_agent(model, tools=mine, system_prompt=prompt, checkpointer=memory,
+                             middleware=backup)
         accounts.save_chat(who[0], body.session, body.message[:50])  # listed even if stopped
         return StreamingResponse(stream_reply(timed, text, config(who[0], body.session)),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/feedback")
+    def feedback(body: Feedback, who=Depends(user)):
+        limit(("feedback", who[0]), 30)
+        accounts.add_feedback(who[0], body.session, 1 if body.rating == "up" else -1,
+                              body.question, body.answer, body.comment)
+        return {"ok": True}
 
     @app.post("/docs")
     def my_docs(who=Depends(user)):
@@ -372,10 +401,13 @@ def main():
     code = os.getenv("APP_CODE") or (secrets.token_hex(4) if phone else "")
     database = os.getenv("DATABASE_URL") or HERE / "chat_history.db"
     google_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    backup = os.getenv("DEVMATE_FALLBACK_MODEL", "").strip()
     app = create_app(init_chat_model(MODEL), database, code, google_id,
-                     int(os.getenv("DAILY_LIMIT", "50")))
+                     int(os.getenv("DAILY_LIMIT", "50")),
+                     fallback=init_chat_model(backup) if backup else None)
     print("History:", "online database" if os.getenv("DATABASE_URL") else "chat_history.db")
     print("Web search:", "on" if os.getenv("TAVILY_API_KEY") else "off (set TAVILY_API_KEY)")
+    print("Backup model:", backup or "off (set DEVMATE_FALLBACK_MODEL)")
     print("Google login:", "on" if google_id else "off (set GOOGLE_CLIENT_ID)")
     print("\nOn this laptop:  http://localhost:8000")
     if phone:

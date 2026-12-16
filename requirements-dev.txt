@@ -1,0 +1,5 @@
+pytest
+reportlab
+openpyxl
+python-docx
+pillow

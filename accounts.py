@@ -15,6 +15,9 @@ TABLES = (
     " expires BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS dm_chats (user_id TEXT NOT NULL, session TEXT NOT NULL,"
     " title TEXT NOT NULL, updated BIGINT NOT NULL, PRIMARY KEY (user_id, session))",
+    "CREATE TABLE IF NOT EXISTS dm_feedback (user_id TEXT NOT NULL, session TEXT NOT NULL,"
+    " rating INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,"
+    " comment TEXT NOT NULL, created BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS dm_usage (user_id TEXT NOT NULL, day TEXT NOT NULL,"
     " used INTEGER NOT NULL, PRIMARY KEY (user_id, day))",
 )
@@ -116,6 +119,12 @@ class Accounts:
 
     def delete_chat(self, user_id, session):
         self.run("DELETE FROM dm_chats WHERE user_id = ? AND session = ?", user_id, session)
+
+    def add_feedback(self, user_id, session, rating, question, answer, comment):
+        """rating is 1 (good) or -1 (wrong). Kept so the developer can fix mistakes."""
+        self.run("INSERT INTO dm_feedback (user_id, session, rating, question, answer, comment, created)"
+                 " VALUES (?, ?, ?, ?, ?, ?, ?)", user_id, session, rating, question[:2000],
+                 answer[:4000], comment[:500], int(time.time()))
 
     def count_message(self, user_id):
         """Add one to today's count and return it."""

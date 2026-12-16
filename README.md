@@ -1,5 +1,7 @@
 # DevMate
 
+![tests](https://github.com/premraaj036-tech/devmate/actions/workflows/tests.yml/badge.svg)
+
 An AI assistant that searches the live web, answers from your documents with page numbers,
 fixes pasted code and remembers each user's chats. It runs in the browser and as an Android app.
 
@@ -15,6 +17,8 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
 - **Your own files (RAG)**: upload PDF (also scanned), Word, Excel, CSV, text or a picture, then ask
   questions and get the file name and page or sheet; each user's files are private to them.
   Scans and pictures are read with Gemini (OCR)
+- **Reliability**: thumbs up / down on every answer (wrong answers can be exported and turned into tests),
+  a backup model if the main one fails, and clear messages when a limit is reached
 - **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
 - **Command-line coding agent**: reads code, runs tests and writes files only after approval
@@ -61,6 +65,12 @@ On these small tasks the agent team was no more accurate than one agent, and cos
 The test sets are small, so treat the numbers as indicators, not benchmarks.
 The fine-tuned router is a separate experiment and is not used by the web app.
 
+## Testing
+
+`pytest` runs 40+ automatic tests on every push (GitHub Actions). They use fake models, so they need no
+API key: login and privacy between users, file upload for every type, streaming, errors, the backup model
+and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
+
 ## Security
 
 - The web app has no tool that reads, writes or runs files on the server, and never runs visitors' code.
@@ -92,11 +102,12 @@ Optional environment variables:
 | `APP_CODE` | invite code needed to create an account |
 | `GOOGLE_CLIENT_ID` | turns on Google sign-in |
 | `DAILY_LIMIT` | messages per user per day (default 50) |
+| `DEVMATE_FALLBACK_MODEL` | backup model used if the main one fails |
 
 ## Limits and next steps
 
 - No password reset or account deletion yet. Files are limited to 15 MB because of the free server; the first 30 scanned pages of a file are read.
 - Answers can be wrong; check anything important.
-- Planned: thumbs up / down feedback that feeds the evaluation suite, and automatic tests on every push.
+- Planned: password reset, account deletion, a privacy page, a Python Run button and a GitHub connector.
 
 Weather data by [Open-Meteo](https://open-meteo.com/).
