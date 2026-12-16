@@ -75,7 +75,7 @@
   main.landing .box .row { flex-wrap: wrap; }
   main.landing .box textarea#message { order: -1; flex: 1 1 100%; min-height: 64px; }
   main.landing #send { margin-left: auto; }
-  .box textarea#message { border: 0; background: transparent; outline: 0; }
+  .box textarea#message { border: 0; background: transparent; outline: 0; min-height: 44px; }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sources a { color: #9ee9ff; font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
         padding: 5px 9px; text-decoration: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -150,7 +150,7 @@ const save = () => localStorage.setItem("session", session);
 save();
 window.thinking = false;
 
-const landing = on => document.querySelector("main").classList.toggle("landing", on);
+const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
 function show(role, text, sources = []) {
   landing(false);
@@ -213,6 +213,7 @@ async function enter() {
   try {
     const { name } = await api("/me", {});
     $("auth").hidden = true; document.querySelector("main").hidden = false;
+    grow();
     $("who").textContent = "Signed in as " + name;
     await loadHistory();
   } catch (error) {
@@ -357,8 +358,9 @@ if (Speech) {
   ear.onerror = e => { if (e.error === "not-allowed") show("ai error", "Allow the microphone to use voice typing."); };
 }
 // The box grows as you type (up to 40% of the screen) and then scrolls.
-const grow = () => {
+window.grow = () => {
   const box = $("message"), most = innerHeight * 0.4;
+  if (!box.offsetParent) return;  // while hidden it measures 0, which would squash the box
   box.style.height = "auto";
   const border = box.offsetHeight - box.clientHeight;  // scrollHeight leaves out the border
   const wanted = box.scrollHeight + border;
@@ -366,7 +368,6 @@ const grow = () => {
   box.style.overflowY = wanted > most ? "auto" : "hidden";  // a scrollbar only when really needed
 };
 $("message").addEventListener("input", grow);
-grow();
 addEventListener("resize", grow);
 $("message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } };
 document.querySelectorAll("#chips button").forEach(chip =>
@@ -381,7 +382,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("p
 function openChat(id) {
   if (window.thinking) return;
   session = id; save();
-  $("chats").hidden = true;
+  $("chats").hidden = $("docs").hidden = true;
   loadHistory();
 }
 async function listChats() {
@@ -412,7 +413,7 @@ async function listDocs() {
   try { docs = await api("/docs", {}); } catch (error) { return; }
   $("docs").replaceChildren();
   const title = document.createElement("h3");
-  title.textContent = docs.length ? "My files (only you can see them)" : "No files yet. Tap Docs to add one.";
+  title.textContent = docs.length ? "My files (only you can see them)" : "No files yet. Tap + Attach to add one.";
   $("docs").append(title);
   docs.forEach(doc => {
     const row = document.createElement("div"), name = document.createElement("span"), remove = document.createElement("button");
