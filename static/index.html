@@ -34,7 +34,7 @@
   .copy { font-size: 13px; padding: 6px 12px; }
   @keyframes in { from { opacity: 0; transform: translateY(14px) rotateX(-18deg); } }
   form { display: flex; flex-direction: column; gap: 8px; }
-  textarea, input { text-align: left; width: 100%; font: inherit; font-size: 16px; color: #eef; resize: vertical;
+  textarea, input { text-align: left; width: 100%; font: inherit; font-size: 16px; color: #eef; resize: none;
         background: rgba(12, 10, 32, .88); border: 1px solid rgba(160, 150, 255, .4); border-radius: 12px; padding: 10px 12px; }
   .row { display: flex; gap: 8px; align-items: flex-end; }
   [hidden] { display: none !important; }
@@ -326,7 +326,7 @@ $("form").onsubmit = async event => {
   const box = show("ai", "Thinking...");
   window.thinking = true; stopper = new AbortController();
   $("send").textContent = "Stop";
-  $("message").value = "";
+  $("message").value = ""; grow();
   try {
     await streamChat({ message, now: new Date().toString().slice(0, 100) }, box, stopper.signal);
   } catch (error) {
@@ -335,7 +335,7 @@ $("form").onsubmit = async event => {
       box.append(box.textContent ? "\n(Stopped)" : "(Stopped)");
     } else {
       box.className = "msg ai error"; box.textContent = error.message;
-      $("message").value = message;  // so you can try again
+      $("message").value = message; grow();  // so you can try again
     }
   }
   window.thinking = false; $("send").textContent = "Send";
@@ -356,6 +356,14 @@ if (Speech) {
   };
   ear.onerror = e => { if (e.error === "not-allowed") show("ai error", "Allow the microphone to use voice typing."); };
 }
+// The box grows as you type (up to 40% of the screen) and then scrolls.
+const grow = () => {
+  const box = $("message");
+  box.style.height = "auto";
+  box.style.height = Math.min(box.scrollHeight, innerHeight * 0.4) + "px";
+};
+$("message").addEventListener("input", grow);
+addEventListener("resize", grow);
 $("message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } };
 document.querySelectorAll("#chips button").forEach(chip =>
   chip.onclick = () => { $("message").value = chip.textContent; $("form").requestSubmit(); });
@@ -428,7 +436,7 @@ $("attach").onchange = async e => {
     const room = 20000 - $("message").value.length - 40;
     if (text.length > room) show("ai error", "That code file is too long. The limit is about 15,000 characters.");
     else $("message").value = ($("message").value.trim() + "\n\n```\n" + text.trimEnd() + "\n```\n").trimStart();
-    $("message").focus();
+    grow(); $("message").focus();
     return;
   }
   const note = show("ai", `Reading ${file.name.slice(0, 60)}... (scans and large files can take a few minutes)`);
