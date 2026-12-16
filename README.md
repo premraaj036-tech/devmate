@@ -21,7 +21,7 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
   a backup model if the main one fails, and clear messages when a limit is reached
 - **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
-- **Your data, your control**: password reset by email, download all your data as a file, delete your account
+- **Your data, your control**: password reset by email, download all your data as a readable PDF (or JSON), delete your account
   (chats, files, ratings and logins are removed), and a plain-language privacy page at `/privacy`
 - **Command-line coding agent**: reads code, runs tests and writes files only after approval
 - **Multi-agent mode** (LangGraph): planner, coder, tester and reviewer
@@ -69,7 +69,7 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 59 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+`pytest` runs 61 automatic tests on every push (GitHub Actions). They use fake models, so they need no
 API key: login, password reset, account deletion and privacy between users, file upload for every type, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 

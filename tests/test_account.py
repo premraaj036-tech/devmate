@@ -161,9 +161,9 @@ def test_export_has_my_data_only(site):
     client.post("/upload", files={"file": ("fruit.pdf", pdf, "application/pdf")}, headers=me.headers)
     me.post("/feedback", session=me.session, rating="down", question="q1", answer="a1", comment="wrong")
     other.post("/feedback", session=other.session, rating="down", question="q2", answer="a2", comment="theirs-only")
-    reply = me.post("/account/export")
+    reply = me.post("/account/export", format="json")
     assert reply.status_code == 200
-    assert "attachment" in reply.headers["content-disposition"]
+    assert "attachment" in reply.headers["content-disposition"] and ".json" in reply.headers["content-disposition"]
     text = reply.text
     data = reply.json()
     assert data["account"]["login"] == "password" and data["account"]["name"] == me.name
@@ -171,6 +171,42 @@ def test_export_has_my_data_only(site):
     assert data["files"][0]["name"] == "fruit.pdf" and "sweet fruit" in text
     assert data["feedback"][0]["comment"] == "wrong"
     assert "pwhash" not in text and "vector" not in text and "$" not in data["account"]["name"]
+
+
+def pdf_text(reply):
+    import io
+
+    from pypdf import PdfReader
+    return "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(reply.content)).pages)
+
+
+def test_download_is_a_pdf_by_default_with_my_data_only(site):
+    client, _, _ = site
+    me, other = Person(client), Person(client)
+    me.chat("my secret question about mangoes")
+    other.chat("someone else's question about trains")
+    client.post("/upload", files={"file": ("fruit.pdf", make_pdf(["Mangoes are sweet fruit."]), "application/pdf")},
+                headers=me.headers)
+    me.post("/feedback", session=me.session, rating="down", question="q1", answer="a1", comment="too-short")
+    other.post("/feedback", session=other.session, rating="down", question="q2", answer="a2", comment="theirs-only")
+    reply = me.post("/account/export")  # no format given
+    assert reply.status_code == 200 and reply.headers["content-type"] == "application/pdf"
+    assert reply.content.startswith(b"%PDF") and ".pdf" in reply.headers["content-disposition"]
+    text = pdf_text(reply)
+    assert me.name in text and "mangoes" in text and "fruit.pdf" in text and "too-short" in text
+    assert "trains" not in text and "theirs-only" not in text
+    assert "pwhash" not in text and "$" not in text.split("Account")[1].split("Chats")[0]
+    assert me.post("/account/export", format="word").status_code == 422
+
+
+def test_pdf_copes_with_hindi_emoji_huge_words_and_many_chats(site):
+    client, _, _ = site
+    me = Person(client)
+    me.chat("मुझे आम पसंद हैं 😀 " + "x" * 5000)  # Hindi, an emoji, and one word of 5000 letters
+    me.chat("normal question", session="b" * 32)
+    reply = me.post("/account/export")
+    assert reply.status_code == 200 and reply.content.startswith(b"%PDF")
+    assert "normal question" in pdf_text(reply)
 
 
 def test_delete_needs_the_right_password(site):

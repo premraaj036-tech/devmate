@@ -18,3 +18,5 @@ requests
 python-multipart
 openpyxl
 python-docx
+fpdf2
+uharfbuzz

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelFallbackMiddleware
 from langchain.chat_models import init_chat_model
@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 
 from accounts import RESET_MINUTES, Accounts
 from mailer import Mailer
+from pdfexport import build_pdf
 from userdocs import MAX_BYTES, BadFile, UserDocs, search_tool
 from weather import current_weather
 from websearch import web_search
@@ -123,6 +124,10 @@ class Reset(BaseModel):
 class NewEmail(BaseModel):
     email: str = Field(max_length=254)  # empty removes it
     password: str = Field(min_length=1, max_length=128)
+
+
+class ExportAs(BaseModel):
+    format: str = Field(default="pdf", pattern=r"^(pdf|json)$")
 
 
 class DeleteAccount(BaseModel):
@@ -388,7 +393,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         return {"email": hide_email(email)}
 
     @app.post("/account/export")
-    def export(who=Depends(user)):
+    def export(body: ExportAs = ExportAs(), who=Depends(user)):
         limit(("export", who[0]), 3, 600, "Too many downloads. Wait a few minutes.")
         chats = []
         for session in accounts.sessions(who[0]):
@@ -399,8 +404,16 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
                 for m in as_chat(messages)]})
         data = {"about": "Your data from DevMate. Passwords are not included; they are stored only as hashes.",
                 **accounts.export(who[0]), "chats": chats, "files": docs.export(who[0])}
-        return JSONResponse(data, headers={"Content-Disposition": 'attachment; filename="devmate-my-data.json"',
-                                           "Cache-Control": "no-store"})
+        headers = {"Cache-Control": "no-store"}
+        if body.format == "json":  # everything, including the full text of files
+            return JSONResponse(data, headers={**headers, "Content-Disposition": 'attachment; filename="devmate-my-data.json"'})
+        try:
+            pdf = build_pdf(data)
+        except Exception:
+            logging.exception("PDF export failed")
+            raise HTTPException(500, "Could not make the PDF. Try the JSON copy instead.")
+        return Response(pdf, media_type="application/pdf",
+                        headers={**headers, "Content-Disposition": 'attachment; filename="devmate-my-data.pdf"'})
 
     @app.post("/account/delete")
     def delete_account(body: DeleteAccount, who=Depends(user)):

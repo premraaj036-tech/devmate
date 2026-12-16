@@ -155,8 +155,9 @@
       <input id="emailpass" type="password" placeholder="Your password, to confirm" maxlength="128" autocomplete="current-password">
       <button id="saveemail" type="button">Save email</button>
     </div>
-    <button id="download" type="button">Download my data</button>
-    <p class="note">Your chats, the text of your files, your ratings and account details, in one file.</p>
+    <button id="download" type="button">Download my data (PDF)</button>
+    <p class="note">Your chats, file names, ratings and account details as a PDF you can read.
+      <button id="downloadjson" type="button" class="link">Get the JSON copy</button> (also has the full text of your files).</p>
     <h3>Delete my account</h3>
     <p class="note">Removes your account, chats, files and ratings for ever. It cannot be undone.</p>
     <input id="delpass" type="password" placeholder="Your password" maxlength="128" autocomplete="current-password" hidden>
@@ -564,10 +565,10 @@ $("saveemail").onclick = async () => {
     loadAccount();
   } catch (error) { $("acctnote").textContent = error.message; }
 };
-$("download").onclick = async () => {
+async function downloadData(format) {
   $("acctnote").textContent = "Preparing your file...";
   try {
-    const reply = await fetch("/account/export", { method: "POST", body: "{}",
+    const reply = await fetch("/account/export", { method: "POST", body: JSON.stringify({ format }),
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token } });
     if (reply.status === 401) { askLogin(); return; }
     if (!reply.ok) {
@@ -575,11 +576,13 @@ $("download").onclick = async () => {
       throw new Error(typeof data.detail === "string" ? data.detail : "Could not prepare the file.");
     }
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(await reply.blob()); link.download = "devmate-my-data.json";
+    link.href = URL.createObjectURL(await reply.blob()); link.download = "devmate-my-data." + format;
     document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
     $("acctnote").textContent = "Downloaded. Keep the file safe: it holds your chats.";
   } catch (error) { $("acctnote").textContent = error.message; }
-};
+}
+$("download").onclick = () => downloadData("pdf");
+$("downloadjson").onclick = () => downloadData("json");
 $("delete").onclick = async () => {
   if (window.thinking) return;
   if (!confirm("Delete your account for ever? Your chats, files and ratings will be removed. This cannot be undone.")) return;
