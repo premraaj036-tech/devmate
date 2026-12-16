@@ -6,4 +6,3 @@ chat_history.db*
 docs_index_*.json
 docs/*
 !docs/python_notes.pdf
-.github/
