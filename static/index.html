@@ -522,7 +522,7 @@ async function start() {
     const text = { connected: "Gmail is connected. Try: What mails came on today's date? DevMate only reads; it cannot send or change anything.",
       denied: "Gmail was not connected, because the read permission was not given.",
       expired: "That connection link had expired or was already used. Please try Connect Gmail again.",
-      failed: "Gmail could not be connected right now. Please try again." }[back[1]];
+      failed: "Gmail could not be connected: Google did not accept the connection. Please try again; if it keeps happening, tell the site owner." }[back[1]];
     show("ai" + (back[1] === "connected" ? "" : " error"), text);
   }
 }

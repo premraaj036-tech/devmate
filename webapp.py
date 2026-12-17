@@ -608,8 +608,14 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
             status, tokens = gapi.post(TOKEN_URL, {
                 "client_id": google_client_id, "client_secret": google_client_secret, "code": code,
                 "redirect_uri": redirect_uri, "grant_type": "authorization_code"})
-            if status != 200 or not isinstance(tokens, dict) or not tokens.get("refresh_token") \
-                    or SCOPE not in str(tokens.get("scope", "")).split():
+            if status != 200 or not isinstance(tokens, dict):
+                # Google refused the code. Only Google's short error name is logged, never a token or secret.
+                logging.warning("Gmail connect: Google answered %s %s", status,
+                                (tokens or {}).get("error", "") if isinstance(tokens, dict) else "")
+                return back("failed")
+            if not tokens.get("refresh_token") or SCOPE not in str(tokens.get("scope", "")).split():
+                logging.warning("Gmail connect: no refresh token or no read permission (scope names: %s)",
+                                str(tokens.get("scope", ""))[:200])
                 return back("denied")  # without the read permission there is nothing to connect
             code_status, profile = gapi.get(tokens["access_token"], "/profile")
             address = str((profile or {}).get("emailAddress", ""))[:200] if code_status == 200 else ""

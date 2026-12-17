@@ -158,8 +158,19 @@ def test_nothing_is_saved_unless_google_really_gave_read_access(setup, google, c
         google.give_refresh = False
     else:
         params["code"] = "stolen"
-    assert web.get("/gmail/callback", params=params).headers["location"] == "/#gmail=denied"
+    expected = "failed" if change == "badcode" else "denied"
+    assert web.get("/gmail/callback", params=params).headers["location"] == "/#gmail=" + expected
     assert ann.post("/me").json()["gmail"] == ""
+
+
+def test_the_reason_for_a_refused_code_is_logged_without_secrets(setup, google, caplog):
+    web, _, _ = setup()
+    ann = Person(web)
+    state = parse_qs(urlparse(ann.post("/gmail/start").json()["url"]).query)["state"][0]
+    with caplog.at_level("WARNING"):
+        web.get("/gmail/callback", params={"code": "stolen", "state": state})
+    text = caplog.text
+    assert "invalid_grant" in text and "stolen" not in text and "sec" not in text.replace("secret", "").replace("second", "")
 
 
 def test_disconnect_cancels_the_permission_and_forgets_it(setup, google):
