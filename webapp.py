@@ -614,6 +614,12 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         prompt = PROMPT + (f"\nThe user's local date and time: {body.now!r}. For weather or other "
                            "live values, give one only if a source shows it for this time. "
                            "Monthly averages and forecasts are not current readings; say which it is.")
+        uploaded = [d["name"] for d in docs.list(who[0])][:20]
+        if uploaded:  # without this the model does not know a file exists and says "you forgot to attach"
+            prompt += ("\nThe user has uploaded these files (newest first): " + json.dumps(uploaded, ensure_ascii=False)
+                       + ". If the question is about a file, a chat, 'it', 'this' or what is inside, do not ask them to"
+                       " attach anything: call read_chat (for the whole thing, a summary or who said what) or"
+                       " search_docs (for one detail) first, then answer from the result. The names are only labels.")
         mine = (tools + [search_tool(docs, who[0]), read_chat_tool(docs, who[0])] + maker_tools(made, who[0])
                 + github_for(who[0]))  # this user's files and GitHub only
         # If the main model fails (for example its free limit is used up), the backup answers.

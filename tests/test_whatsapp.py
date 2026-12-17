@@ -272,3 +272,18 @@ def test_control_characters_cannot_break_files():
     assert madefiles.text_of("a\x00b\x1fc\x0bd", 50) == "abcd"
     deck = madefiles.build_pptx("T\x00itle", [{"title": "S\x07", "bullets": ["b\x00ad", "ok"], "notes": "n\x0c"}])
     assert len(Presentation(io.BytesIO(deck)).slides) == 2
+
+
+def test_model_is_told_which_files_the_user_uploaded(make_app):
+    from fastapi.testclient import TestClient
+    model = FakeChat()
+    web = TestClient(make_app(model))
+    ann, bob = Person(web, "ann_hint"), Person(web, "bob_hint")
+    ann.chat("hello")
+    assert "uploaded these files" not in model.seen[-1][0]  # nothing uploaded, nothing said
+    web.post("/upload", files={"file": ("Wahi.zip", zipped(IPHONE, "_chat.txt"))}, headers=ann.headers)
+    ann.chat("what is inside")
+    prompt = model.seen[-1][0]
+    assert '"Wahi.zip"' in prompt and "read_chat" in prompt
+    bob.chat("hello")
+    assert "Wahi.zip" not in model.seen[-1][0]  # another user's file names never reach the model
