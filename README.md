@@ -21,6 +21,11 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
   a backup model if the main one fails, and clear messages when a limit is reached
 - **GitHub connector (read-only)**: a user pastes a fine-grained token they made with Read-only permissions, and
   DevMate can list their repositories, read files and read issues. It can never change anything on GitHub
+- **Gmail mail agent (read-only)**: a user connects Gmail through Google's own sign-in (one permission: read), then asks
+  "what mails came on 15 December?" and DevMate lists, reads and summarizes them, says what needs a reply and drafts
+  replies as text. A "Read my mail as" choice (assistant, HR, teacher, manager, recruiter, support) changes the point of
+  view from a fixed list. It cannot send, delete or change mail; the token is stored encrypted and disconnecting or
+  deleting the account cancels it at Google. See `GMAIL_SETUP.md` for setup and for Google's review before opening it to everyone
 - **Photos in chat**: paste a screenshot (Ctrl+V), drag a picture in or attach one; it shows as a small thumbnail
   you can remove, is shrunk in the browser, and the model looks at it. Click any photo to open it large and
   zoom (buttons, mouse wheel, double-tap, pinch) and move around it. Every answer has a Copy button
@@ -80,8 +85,8 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 128 automatic tests on every push (GitHub Actions). They use fake models, so they need no
-API key: login, password reset, account deletion and privacy between users, file upload for every type, WhatsApp parsing, PDF and slide files, streaming, errors, the backup model
+`pytest` runs 152 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+API key: login, password reset, account deletion and privacy between users, file upload for every type, WhatsApp parsing, PDF and slide files, the Gmail connector, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 
 ## Security
@@ -136,6 +141,6 @@ Optional environment variables:
 
 - Password reset needs an email saved on the account (older accounts can add one under Account). Up to 20 files per user. Files are limited to 15 MB because of the free server; the first 30 scanned pages of a file are read.
 - Answers can be wrong; check anything important.
-- Made files are text only (no pictures or charts yet). Planned: a Python Run button and memory the user controls.
+- Gmail in test mode must be reconnected every 7 days until Google verifies the app. Made files are text only (no pictures or charts yet). Planned: a Python Run button and memory the user controls.
 
 Weather data by [Open-Meteo](https://open-meteo.com/).

@@ -23,6 +23,8 @@
   button, .file { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2b2170; }
   button:disabled { opacity: .5; }
+  #rolebar { font-size: 12px; opacity: .85; padding: 2px 6px 6px; }
+  #rolebar select { font: inherit; color: #fff; background: #1d1650; border: 1px solid rgba(190, 170, 255, .5); border-radius: 8px; padding: 2px 6px; }
   #attachmenu { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px;
     background: #1d1650; border: 1px solid rgba(190, 170, 255, .5); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
   #attachmenu[hidden] { display: none; }
@@ -201,6 +203,17 @@
       </div>
       <button id="ghoff" type="button" hidden>Disconnect GitHub</button>
     </div>
+    <div id="gmbox" hidden>
+      <h3>Gmail (read only)</h3>
+      <p id="gmnow" class="note"></p>
+      <div id="gmconnect">
+        <p class="note">Let DevMate read your mail when you ask, for example "What mails came on 15 December?".
+          You sign in on Google's own page and allow <b>only</b> reading. DevMate can never send, delete or change a mail.
+          Mails you ask about go to Google's Gemini AI to be read. You can disconnect any time.</p>
+        <button id="gmsave" type="button">Connect Gmail</button>
+      </div>
+      <button id="gmoff" type="button" hidden>Disconnect Gmail</button>
+    </div>
     <button id="download" type="button">Download my data (PDF)</button>
     <p class="note">Your chats, file names, ratings and account details as a PDF you can read.
       <button id="downloadjson" type="button" class="link">Get the JSON copy</button> (also has the full text of your files).</p>
@@ -226,6 +239,12 @@
   </section>
   <form id="form">
     <div class="box">
+    <div id="rolebar" hidden>
+      <label>Read my mail as <select id="role" aria-label="How DevMate reads your mail">
+        <option value="assistant">my assistant</option><option value="hr">an HR manager</option>
+        <option value="teacher">a teacher</option><option value="boss">a busy manager</option>
+        <option value="recruiter">a recruiter</option><option value="support">a support agent</option></select></label>
+    </div>
     <div id="tray" hidden></div>
     <div class="row">
       <button type="button" id="attachbtn" aria-haspopup="true">+ Attach</button>
@@ -393,8 +412,9 @@ function panel(name) {  // which sign-in form is showing
 }
 async function enter() {
   try {
-    const { name } = await api("/me", {});
+    const { name, gmail } = await api("/me", {});
     $("auth").hidden = true; document.querySelector("main").hidden = false;
+    mailBar(gmail);
     grow();
     $("who").textContent = "Signed in as " + name;
     await loadHistory();
@@ -404,6 +424,14 @@ async function enter() {
     $("problem").textContent = error.message + " Refresh to try again.";
   }
 }
+// The "read my mail as" choice only shows once Gmail is connected. The choice is a short fixed word.
+function mailBar(address) {
+  $("rolebar").hidden = !(gmailEnabled && address);
+  try { $("role").value = localStorage.getItem("devmate_role") || "assistant"; } catch (error) {}
+  if ($("role").value === "") $("role").value = "assistant";
+  grow();
+}
+$("role").onchange = () => { try { localStorage.setItem("devmate_role", $("role").value); } catch (error) {} };
 async function signIn(path, body) {
   $("problem").textContent = "Please wait...";
   try {
@@ -420,7 +448,7 @@ $("login").onsubmit = event => {
     { username: $("username").value.trim(), password: $("password").value, invite: $("invite").value,
       email: $("email").value.trim() });
 };
-let inviteRequired = false, resetEnabled = false, githubEnabled = false, resetToken = "";
+let inviteRequired = false, resetEnabled = false, githubEnabled = false, gmailEnabled = false, resetToken = "";
 function links() {
   $("email").hidden = !(creating && resetEnabled);
   $("forgotlink").hidden = !(resetEnabled && !creating);
@@ -469,7 +497,7 @@ $("logout").onclick = async () => {
 async function start() {
   try {
     const config = await (await fetch("/config")).json();
-    inviteRequired = config.invite_required; resetEnabled = !!config.reset_enabled; githubEnabled = !!config.github_enabled; links();
+    inviteRequired = config.invite_required; resetEnabled = !!config.reset_enabled; githubEnabled = !!config.github_enabled; gmailEnabled = !!config.gmail_enabled; links();
     if (config.google_client_id) {
       const script = document.createElement("script");
       script.src = "https://accounts.google.com/gsi/client";
@@ -487,7 +515,16 @@ async function start() {
     resetToken = link[1]; history.replaceState(null, "", location.pathname);
     askLogin(); panel("reset"); return;
   }
+  const back = location.hash.match(/^#gmail=(connected|denied|expired|failed)$/);
+  if (back) history.replaceState(null, "", location.pathname);  // Google sent you back; clear the address bar
   if (token) await enter(); else askLogin();
+  if (back && token) {
+    const text = { connected: "Gmail is connected. Try: What mails came on today's date? DevMate only reads; it cannot send or change anything.",
+      denied: "Gmail was not connected, because the read permission was not given.",
+      expired: "That connection link had expired or was already used. Please try Connect Gmail again.",
+      failed: "Gmail could not be connected right now. Please try again." }[back[1]];
+    show("ai" + (back[1] === "connected" ? "" : " error"), text);
+  }
 }
 
 async function loadHistory() {
@@ -512,7 +549,7 @@ async function loadHistory() {
 async function streamChat(body, box, signal) {
   const reply = await fetch("/chat", { method: "POST", signal,
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-    body: JSON.stringify({ session, ...body }) });
+    body: JSON.stringify({ session, tz: -new Date().getTimezoneOffset(), role: $("rolebar").hidden ? "assistant" : $("role").value, ...body }) });
   if (reply.status === 401) askLogin();
   if (!reply.ok) {
     const data = await reply.json().catch(() => ({}));
@@ -679,7 +716,20 @@ async function loadAccount() {
   $("ghnow").textContent = me.github ? "Connected as " + me.github + ". Ask DevMate about your repositories, files or issues."
     : "Not connected.";
   $("ghconnect").hidden = !!me.github; $("ghoff").hidden = !me.github;
+  $("gmbox").hidden = !gmailEnabled;
+  $("gmnow").textContent = me.gmail ? "Connected as " + me.gmail + ". Ask about your mail by date, for example: What mails came on 2026-12-15?"
+    : "Not connected.";
+  $("gmconnect").hidden = !!me.gmail; $("gmoff").hidden = !me.gmail;
+  mailBar(me.gmail);
 }
+$("gmsave").onclick = async () => {
+  try { const { url } = await api("/gmail/start", {}); location.href = url; }  // Google's own page opens here
+  catch (error) { $("acctnote").textContent = error.message; }
+};
+$("gmoff").onclick = async () => {
+  try { await api("/gmail/disconnect", {}); $("acctnote").textContent = "Gmail disconnected."; loadAccount(); }
+  catch (error) { $("acctnote").textContent = error.message; }
+};
 $("ghsave").onclick = async () => {
   try {
     await api("/github/connect", { token: $("ghtoken").value.trim() });

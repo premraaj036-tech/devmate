@@ -34,6 +34,7 @@
 <tr><td>Your 👍 / 👎 ratings with the question, the answer and your comment</td><td>So the developer can find and fix wrong answers</td><td>Until you delete your account</td></tr>
 <tr><td>How many messages you sent each day</td><td>To enforce the daily limit</td><td>Until you delete your account</td></tr>
 <tr><td>Your GitHub token, if you connect GitHub (stored encrypted; DevMate only reads with it)</td><td>So DevMate can read the repositories you chose</td><td>Until you disconnect GitHub or delete your account</td></tr>
+<tr><td>Your Gmail connection, if you connect Gmail: the address, and a Google permission token stored encrypted. DevMate does not store your mails; it reads them only when you ask and they stay in that chat's history</td><td>So DevMate can read your mail (read-only) when you ask about it</td><td>Until you disconnect Gmail or delete your account; both also cancel the permission at Google</td></tr>
 <tr><td>A password reset link (hashed)</td><td>To let you choose a new password</td><td>30 minutes, or until used</td></tr>
 </table>
 
@@ -42,6 +43,7 @@
 <table>
 <tr><th>Service</th><th>What it receives</th></tr>
 <tr><td>Google (Gemini AI, and Google sign-in)</td><td>Your questions, pasted code, text from uploaded files, photos you add to a message, and pictures or scanned pages (to read the text in them). If you use Google sign-in, Google knows you logged in to DevMate. Voice typing with the Mic button is done by your browser, which usually sends the audio to Google's speech service.</td></tr>
+<tr><td>Gmail (Google)</td><td>Only if you connect it: requests to read the mails you ask about, with the read-only permission. The mail text that is read is then sent to Google (Gemini) to answer you.</td></tr>
 <tr><td>GitHub</td><td>Only if you connect it: requests to read the repositories, files and issues you ask about. Whatever DevMate reads there is then sent to Google (Gemini) to answer you.</td></tr>
 <tr><td>Tavily</td><td>The search words DevMate uses when it looks something up on the web</td></tr>
 <tr><td>Open-Meteo</td><td>The name of a city, when you ask about the weather</td></tr>
@@ -50,6 +52,9 @@
 <tr><td>Brevo (or another email service)</td><td>Your email address and the reset message, only when you ask to reset a password</td></tr>
 </table>
 <p>DevMate does not sell your data and shows no advertising.</p>
+
+<h2>Gmail and your mail</h2>
+<p>DevMate asks Google for one permission only: to <b>read</b> your mail. It cannot send, delete, move or change anything. Mail is read only when you ask (for example "What mails came on 15 December?"), a few mails at a time. Mail content is not used for advertising, is not sold or shared with anyone else, and is not used to train AI models. DevMate's use of information received from Google APIs follows the Google API Services User Data Policy, including its Limited Use requirements. People at DevMate do not read your mail; the only exceptions are if you send it to us yourself (for example with a 👎 rating, which shares that question and answer) or the law requires it. You can disconnect Gmail under <b>Account</b> at any time, and you can also remove DevMate at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">myaccount.google.com/permissions</a>.</p>
 
 <h2>Please do not share</h2>
 <p>Do not type or upload passwords, GitHub tokens in the chat, bank or card details, government ID numbers, medical records, or private information about other people. A WhatsApp chat holds other people's messages: upload one only if everyone in it would be fine with that (for example a study group), and delete it from History when you are done. Questions and files are sent to Google and the other services above.</p>
