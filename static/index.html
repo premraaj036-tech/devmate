@@ -74,6 +74,9 @@
   #chips button:nth-child(3) { animation-delay: -2.6s; }
   main.landing { justify-content: center; }
   main.landing header { position: absolute; left: 12px; right: 12px; top: 12px; }
+  main.landing.panel { justify-content: flex-start; }  /* a panel is open: do not centre, or it slides under the header */
+  main.landing.panel header { position: static; }
+  main.landing.panel #hero { display: none; }
   main.landing #chat { display: none; }
   main.landing #hero { display: block; margin-bottom: 14px; }
   @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
@@ -155,6 +158,19 @@
       <input id="emailpass" type="password" placeholder="Your password, to confirm" maxlength="128" autocomplete="current-password">
       <button id="saveemail" type="button">Save email</button>
     </div>
+    <div id="ghbox" hidden>
+      <h3>GitHub (read only)</h3>
+      <p id="ghnow" class="note"></p>
+      <div id="ghconnect">
+        <p class="note">Let DevMate read your repositories and issues. It can never change anything. Make a
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>:
+          choose only the repositories you want to share, and set <b>Contents</b> and <b>Issues</b> to Read-only.
+          Paste it here and nowhere else.</p>
+        <input id="ghtoken" type="password" placeholder="github_pat_..." autocomplete="off" maxlength="400">
+        <button id="ghsave" type="button">Connect GitHub</button>
+      </div>
+      <button id="ghoff" type="button" hidden>Disconnect GitHub</button>
+    </div>
     <button id="download" type="button">Download my data (PDF)</button>
     <p class="note">Your chats, file names, ratings and account details as a PDF you can read.
       <button id="downloadjson" type="button" class="link">Get the JSON copy</button> (also has the full text of your files).</p>
@@ -200,6 +216,7 @@ const save = () => localStorage.setItem("session", session);
 save();
 window.thinking = false;
 
+const panelState = () => document.querySelector("main").classList.toggle("panel", !$("acct").hidden || !$("chats").hidden);
 const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
 function show(role, text, sources = []) {
@@ -283,7 +300,7 @@ function askLogin() {
   token = ""; localStorage.removeItem("token");
   $("chat").replaceChildren(); $("chats").replaceChildren(); $("chats").hidden = true;
   $("message").value = ""; $("who").textContent = ""; $("docs").replaceChildren(); $("docs").hidden = true;
-  $("acct").hidden = true; $("acctnote").textContent = "";
+  $("acct").hidden = true; $("acctnote").textContent = ""; panelState();
   document.querySelector("main").hidden = true; $("auth").hidden = false;
   panel("login");
   if (creating) $("switch").onclick();  // always come back to the "Log in" form
@@ -320,7 +337,7 @@ $("login").onsubmit = event => {
     { username: $("username").value.trim(), password: $("password").value, invite: $("invite").value,
       email: $("email").value.trim() });
 };
-let inviteRequired = false, resetEnabled = false, resetToken = "";
+let inviteRequired = false, resetEnabled = false, githubEnabled = false, resetToken = "";
 function links() {
   $("email").hidden = !(creating && resetEnabled);
   $("forgotlink").hidden = !(resetEnabled && !creating);
@@ -369,7 +386,7 @@ $("logout").onclick = async () => {
 async function start() {
   try {
     const config = await (await fetch("/config")).json();
-    inviteRequired = config.invite_required; resetEnabled = !!config.reset_enabled; links();
+    inviteRequired = config.invite_required; resetEnabled = !!config.reset_enabled; githubEnabled = !!config.github_enabled; links();
     if (config.google_client_id) {
       const script = document.createElement("script");
       script.src = "https://accounts.google.com/gsi/client";
@@ -500,7 +517,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("p
 function openChat(id) {
   if (window.thinking) return;
   session = id; save();
-  $("chats").hidden = $("docs").hidden = true;
+  $("chats").hidden = $("docs").hidden = true; panelState();
   loadHistory();
 }
 async function listChats() {
@@ -550,11 +567,28 @@ async function loadAccount() {
   $("emailnow").textContent = me.email ? "Reset emails go to " + me.email
     : "No email saved. Without one, a forgotten password cannot be reset.";
   $("delpass").hidden = !me.password_account; $("delconfirm").hidden = me.password_account;
+  $("ghbox").hidden = !githubEnabled;
+  $("ghnow").textContent = me.github ? "Connected as " + me.github + ". Ask DevMate about your repositories, files or issues."
+    : "Not connected.";
+  $("ghconnect").hidden = !!me.github; $("ghoff").hidden = !me.github;
 }
+$("ghsave").onclick = async () => {
+  try {
+    await api("/github/connect", { token: $("ghtoken").value.trim() });
+    $("ghtoken").value = ""; $("acctnote").textContent = "GitHub connected.";
+    loadAccount();
+  } catch (error) { $("acctnote").textContent = error.message; }
+};
+$("ghoff").onclick = async () => {
+  try { await api("/github/disconnect", {}); $("acctnote").textContent = "GitHub disconnected."; loadAccount(); }
+  catch (error) { $("acctnote").textContent = error.message; }
+};
 $("account").onclick = async () => {
   $("acct").hidden = !$("acct").hidden;
+  if (!$("acct").hidden) $("chats").hidden = $("docs").hidden = true;
+  panelState();
   if ($("acct").hidden) return;
-  $("chats").hidden = $("docs").hidden = true; $("acctnote").textContent = "";
+  $("acctnote").textContent = "";
   try { await loadAccount(); } catch (error) { $("acctnote").textContent = error.message; }
 };
 $("saveemail").onclick = async () => {
@@ -597,6 +631,7 @@ $("new").onclick = () => openChat(newId());
 $("list").onclick = () => {
   $("acct").hidden = true;
   $("chats").hidden = $("docs").hidden = !$("chats").hidden;
+  panelState();
   if (!$("chats").hidden) { listChats(); listDocs(); }
 };
 const CODE = /\.(py|js|ts|java|c|cpp|html|css)$/i;  // these go into the code box; the rest are uploaded

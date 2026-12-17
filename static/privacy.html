@@ -32,6 +32,7 @@
 <tr><td>Text taken from files you upload, and numbers computed from it for searching. The original file is not kept</td><td>So DevMate can answer questions about your files</td><td>Until you delete the file or your account</td></tr>
 <tr><td>Your 👍 / 👎 ratings with the question, the answer and your comment</td><td>So the developer can find and fix wrong answers</td><td>Until you delete your account</td></tr>
 <tr><td>How many messages you sent each day</td><td>To enforce the daily limit</td><td>Until you delete your account</td></tr>
+<tr><td>Your GitHub token, if you connect GitHub (stored encrypted; DevMate only reads with it)</td><td>So DevMate can read the repositories you chose</td><td>Until you disconnect GitHub or delete your account</td></tr>
 <tr><td>A password reset link (hashed)</td><td>To let you choose a new password</td><td>30 minutes, or until used</td></tr>
 </table>
 
@@ -40,6 +41,7 @@
 <table>
 <tr><th>Service</th><th>What it receives</th></tr>
 <tr><td>Google (Gemini AI, and Google sign-in)</td><td>Your questions, pasted code, text from uploaded files, and pictures or scanned pages (to read the text in them). If you use Google sign-in, Google knows you logged in to DevMate. Voice typing with the Mic button is done by your browser, which usually sends the audio to Google's speech service.</td></tr>
+<tr><td>GitHub</td><td>Only if you connect it: requests to read the repositories, files and issues you ask about. Whatever DevMate reads there is then sent to Google (Gemini) to answer you.</td></tr>
 <tr><td>Tavily</td><td>The search words DevMate uses when it looks something up on the web</td></tr>
 <tr><td>Open-Meteo</td><td>The name of a city, when you ask about the weather</td></tr>
 <tr><td>Neon</td><td>Hosts the database that holds everything in the first table</td></tr>
@@ -49,13 +51,14 @@
 <p>DevMate does not sell your data and shows no advertising.</p>
 
 <h2>Please do not share</h2>
-<p>Do not type or upload passwords, bank or card details, government ID numbers, medical records, or private information about other people. Questions and files are sent to Google and the other services above.</p>
+<p>Do not type or upload passwords, GitHub tokens in the chat, bank or card details, government ID numbers, medical records, or private information about other people. Questions and files are sent to Google and the other services above.</p>
 
 <h2>Your choices</h2>
 <p>Log in, open <b>Account</b> (under the DevMate title), and you can:</p>
 <ul>
 <li><b>Download my data</b>: a file with your chats, your file text, your ratings and your account details.</li>
-<li><b>Delete my account</b>: removes your account, chats, files, ratings and login sessions from DevMate's database.</li>
+<li><b>Delete my account</b>: removes your account, chats, files, ratings, saved GitHub token and login sessions from DevMate's database.</li>
+<li><b>Disconnect GitHub</b>: removes your saved token. You can also delete the token on github.com.</li>
 </ul>
 <p>Deleting a single chat or file is possible any time from <b>History</b>. Copies kept by Google or the other services are governed by their own policies; DevMate cannot delete those.</p>
 

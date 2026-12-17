@@ -24,7 +24,8 @@ import webapp  # noqa: E402
 
 class FakeChat(BaseChatModel):
     """Streams the words of `reply` one by one. Special words in the question change what it does:
-    'weather' calls the weather tool, 'boom' raises an error, 'quota' raises a quota error."""
+    'weather' calls the weather tool, 'boom' raises an error, 'quota' raises a quota error,
+    and 'CALL name {args}' calls the tool with that name."""
     reply: str = "one two three four five six seven eight"
     seen: list = []
 
@@ -43,6 +44,10 @@ class FakeChat(BaseChatModel):
             raise RuntimeError("model down")
         if "quota" in text:
             raise RuntimeError("429 RESOURCE_EXHAUSTED quota exceeded")
+        if last.type == "human" and text.startswith("CALL "):  # CALL tool_name {"json": "arguments"}
+            name, _, args = text[5:].partition(" ")
+            return [AIMessageChunk(content="", tool_call_chunks=[
+                {"name": name, "args": args or "{}", "id": "c1", "index": 0}])]
         if last.type == "human" and "weather" in text:
             return [AIMessageChunk(content="", tool_call_chunks=[
                 {"name": "current_weather", "args": '{"city": "Patna"}', "id": "w1", "index": 0}])]

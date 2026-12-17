@@ -21,6 +21,8 @@ TABLES = (
     " comment TEXT NOT NULL, created BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS dm_usage (user_id TEXT NOT NULL, day TEXT NOT NULL,"
     " used INTEGER NOT NULL, PRIMARY KEY (user_id, day))",
+    "CREATE TABLE IF NOT EXISTS dm_github (user_id TEXT PRIMARY KEY, token TEXT NOT NULL,"
+    " login TEXT NOT NULL, created BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS dm_resets (token TEXT PRIMARY KEY, user_id TEXT NOT NULL,"
     " expires BIGINT NOT NULL)",
 )
@@ -126,6 +128,20 @@ class Accounts:
         self.end_all_logins(user_id)
         return True
 
+    def set_github(self, user_id, encrypted_token, login):
+        """Keep the user's GitHub token (already encrypted) and their GitHub name."""
+        self.run("INSERT INTO dm_github (user_id, token, login, created) VALUES (?, ?, ?, ?)"
+                 " ON CONFLICT (user_id) DO UPDATE SET token = excluded.token, login = excluded.login,"
+                 " created = excluded.created", user_id, encrypted_token, login, int(time.time()))
+
+    def github_of(self, user_id):
+        """(encrypted token, GitHub name) or None."""
+        rows = self.run("SELECT token, login FROM dm_github WHERE user_id = ?", user_id)
+        return tuple(rows[0]) if rows else None
+
+    def clear_github(self, user_id):
+        self.run("DELETE FROM dm_github WHERE user_id = ?", user_id)
+
     def end_all_logins(self, user_id):
         self.run("DELETE FROM dm_logins WHERE user_id = ?", user_id)
 
@@ -193,16 +209,18 @@ class Accounts:
         feedback = self.run("SELECT session, rating, question, answer, comment, created FROM dm_feedback"
                             " WHERE user_id = ? ORDER BY created", user_id)
         usage = self.run("SELECT day, used FROM dm_usage WHERE user_id = ? ORDER BY day", user_id)
+        github = self.github_of(user_id)
         return {
             "account": {"name": name, "email": email or "", "login": "password" if has_password else "Google"},
             "feedback": [{"chat": s, "rating": "good" if r > 0 else "wrong", "question": q, "answer": a,
                           "comment": c, "time": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(t))}
                          for s, r, q, a, c, t in feedback],
             "messages_per_day": {day: used for day, used in usage},
+            "github": {"connected": bool(github), "name": github[1] if github else ""},  # never the token
         }
 
     def delete_user(self, user_id):
         """Remove the account and everything in this file that belongs to it."""
-        for table in ("dm_resets", "dm_logins", "dm_chats", "dm_feedback", "dm_usage"):
+        for table in ("dm_resets", "dm_logins", "dm_chats", "dm_feedback", "dm_usage", "dm_github"):
             self.run(f"DELETE FROM {table} WHERE user_id = ?", user_id)
         self.run("DELETE FROM dm_users WHERE id = ?", user_id)

@@ -21,12 +21,13 @@ def app_client(make_app):
 
 def test_config(app_client):
     assert app_client.get("/config").json() == {"google_client_id": "cid", "invite_required": True,
-                                                   "reset_enabled": False}
+                                                   "reset_enabled": False, "github_enabled": False}
 
 
 def test_every_private_endpoint_needs_login(app_client):
     for path in ["/chat", "/history", "/clear", "/me", "/chats", "/docs", "/feedback",
-                 "/email", "/account/export", "/account/delete"]:
+                 "/email", "/account/export", "/account/delete", "/github/connect",
+                 "/github/disconnect"]:
         reply = app_client.post(path, json={"session": "a" * 32, "message": "x"})
         assert reply.status_code == 401, path
 
