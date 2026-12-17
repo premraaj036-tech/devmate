@@ -23,7 +23,9 @@
   button, .file { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2b2170; }
   button:disabled { opacity: .5; }
-  @media (pointer: coarse) { #folderlabel { display: none; } }  /* phones cannot pick folders */
+  #attachmenu { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px;
+    background: #1d1650; border: 1px solid rgba(190, 170, 255, .5); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+  #attachmenu[hidden] { display: none; }
   #chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
   .rate { display: flex; gap: 6px; align-items: center; font-size: 13px; opacity: .85; margin: -4px 0 0 6px; }
   .rate button { padding: 2px 10px; font-size: 14px; background: rgba(255,255,255,.08); box-shadow: none; border: 1px solid rgba(160,150,255,.3); }
@@ -226,8 +228,13 @@
     <div class="box">
     <div id="tray" hidden></div>
     <div class="row">
-      <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,.pptx,image/*" hidden></label>
-      <label class="file" id="folderlabel" title="Upload every supported file in a folder (works in Chrome, Edge and Safari on a computer)">Folder<input id="folder" type="file" webkitdirectory hidden></label>
+      <button type="button" id="attachbtn" aria-haspopup="true">+ Attach</button>
+      <input id="attach" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,.pptx,image/*" hidden>
+      <input id="folder" type="file" webkitdirectory hidden>
+      <div id="attachmenu" hidden role="menu">
+        <button type="button" id="pickfiles" role="menuitem">Files</button>
+        <button type="button" id="pickfolder" role="menuitem">A whole folder</button>
+      </div>
             <button id="mic" type="button" hidden>Mic</button>
       <textarea id="message" rows="1" maxlength="20000" placeholder="Ask anything, paste your code or a photo..."></textarea>
       <button id="send">Send</button>
@@ -808,9 +815,26 @@ $("attach").onchange = async e => { const list = [...e.target.files]; e.target.v
 // A whole folder: every supported file inside it is uploaded one after another. Hidden folders and
 // program folders (node_modules, .git, ...) are skipped, and pictures are not sent (they go with a message).
 const FOLDER_TYPES = /\.(pdf|docx|pptx|xlsx|csv|tsv|txt|md|json|zip)$/i, SKIP_DIRS = /(^|\/)(\.[^/]+|node_modules|__pycache__|venv|\.venv|dist|build)\//;
-$("folder").onchange = async e => {
-  const all = [...e.target.files]; e.target.value = "";
-  const path = f => f.webkitRelativePath || f.name;
+// + Attach: on a computer it offers Files or A whole folder; on a phone (no folder picking) it opens the files directly.
+// A folder can also be dragged onto the message box.
+const canFolder = !matchMedia("(pointer: coarse)").matches;
+document.body.append($("attachmenu"));  // outside the animated message box, so "fixed" means the screen
+function closeMenu() { $("attachmenu").hidden = true; }
+$("attachbtn").onclick = e => {
+  e.stopPropagation();
+  if (!canFolder) { $("attach").click(); return; }
+  const menu = $("attachmenu"), box = $("attachbtn").getBoundingClientRect();
+  menu.hidden = !menu.hidden;
+  menu.style.left = Math.max(8, box.left) + "px"; menu.style.bottom = (innerHeight - box.top + 8) + "px";
+  if (!menu.hidden) $("pickfiles").focus();
+};
+$("pickfiles").onclick = () => { closeMenu(); $("attach").click(); };
+$("pickfolder").onclick = () => { closeMenu(); $("folder").click(); };
+document.addEventListener("click", closeMenu);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+$("folder").onchange = e => { const all = [...e.target.files]; e.target.value = ""; takeFolder(all); };
+async function takeFolder(all) {
+  const path = f => f.webkitRelativePath || f.dropPath || f.name;
   const chosen = all.filter(f => FOLDER_TYPES.test(f.name) && !SKIP_DIRS.test(path(f)));
   if (!chosen.length) { show("ai error", "No PDF, Word, PowerPoint, Excel, CSV or text files were found in that folder."); return; }
   const left = chosen.length > 20 ? chosen.slice(0, 20) : chosen;
@@ -827,7 +851,22 @@ $("folder").onchange = async e => {
     + (failed.length ? "\nCould not read:\n" + failed.join("\n") : "");
   window.thinking = false;
   if (!$("docs").hidden) listDocs();
-};
+}
+// Reads a dragged folder (and the folders inside it) into a plain list of files.
+async function walk(entry, where, out) {
+  if (out.length > 400) return;  // enough; the page only keeps 20 files anyway
+  if (entry.isFile) {
+    const file = await new Promise(ok => entry.file(ok, () => ok(null)));
+    if (file) { file.dropPath = where + entry.name; out.push(file); }
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise(ok => reader.readEntries(ok, () => ok([])));
+      if (!batch.length) break;
+      for (const child of batch) await walk(child, where + entry.name + "/", out);
+    }
+  }
+}
 // Ctrl+V with a screenshot or copied picture. Copied text (even from Excel or Word) still pastes as text.
 $("message").addEventListener("paste", e => {
   const files = [...(e.clipboardData ? e.clipboardData.files : [])];
@@ -839,9 +878,16 @@ const composer = document.querySelector(".box");
   if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); composer.classList.add("drop"); }
 }));
 composer.addEventListener("dragleave", () => composer.classList.remove("drop"));
-composer.addEventListener("drop", e => {
+composer.addEventListener("drop", async e => {
   e.preventDefault(); composer.classList.remove("drop");
-  [...e.dataTransfer.files].forEach(takeFile);
+  const entries = [...e.dataTransfer.items || []].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.some(x => x.isDirectory)) {  // a folder was dropped
+    const files = [];
+    for (const entry of entries) await walk(entry, "", files);
+    takeFolder(files);
+    return;
+  }
+  for (const file of [...e.dataTransfer.files]) await takeFile(file);
 });
 // Photo viewer: click a photo to see it large. Zoom with the buttons, the mouse wheel, double-click or
 // double-tap, or by pinching. Drag to move around a zoomed photo. Esc, Close or a click outside closes it.
