@@ -34,21 +34,19 @@ def clean(text):
 
 
 class Pdf(FPDF):
+    label = "DevMate data"
+
     def footer(self):
         self.set_y(-12)
         self.set_font("Sans", size=8)
         self.set_text_color(120)
-        self.cell(0, 8, f"DevMate data   |   page {self.page_no()}", align="C")
+        self.cell(0, 8, f"{self.label}   |   page {self.page_no()}", align="C")
 
 
-def short(text, size):
-    text = str(text)
-    return text if len(text) <= size else text[:size] + "..."
-
-
-def build_pdf(data):
-    """data: the dictionary the export endpoint builds (account, chats, files, feedback...)."""
+def new_pdf(title, label="DevMate data"):
+    """An empty A4 document with the bundled fonts, Hindi shaping and a footer, first page added."""
     pdf = Pdf(format="A4")
+    pdf.label = clean(label)
     pdf.set_margins(16, 16, 16)
     pdf.set_auto_page_break(True, margin=16)
     for family, style, file in FONT_FILES:
@@ -58,8 +56,19 @@ def build_pdf(data):
         pdf.set_text_shaping(True)  # joins Hindi letters correctly; needs the uharfbuzz package
     except Exception:
         pass  # without it the PDF still works, only Hindi joining looks plainer
-    pdf.set_title("My DevMate data")
+    pdf.set_title(clean(title))
     pdf.add_page()
+    return pdf
+
+
+def short(text, size):
+    text = str(text)
+    return text if len(text) <= size else text[:size] + "..."
+
+
+def build_pdf(data):
+    """data: the dictionary the export endpoint builds (account, chats, files, feedback...)."""
+    pdf = new_pdf("My DevMate data")
 
     def heading(text, size=14):
         pdf.ln(4)

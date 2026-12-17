@@ -21,3 +21,4 @@ python-docx
 fpdf2
 uharfbuzz
 cryptography
+python-pptx>=1.0

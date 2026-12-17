@@ -142,12 +142,12 @@ def test_files_are_private_and_limited(docs):
     assert "not uploaded" in search(docs, "b", "north region")
     docs.delete("b", docs.list("a")[0]["id"])  # someone else's delete does nothing
     assert len(docs.list("a")) == 1
-    for i in range(9):
+    for i in range(19):
         docs.add("a", f"f{i}.txt", f"file {i}".encode())
-    refused(docs, "z.txt", b"z", "10 files", user="a")
+    refused(docs, "z.txt", b"z", "20 files", user="a")
     docs.add("b", "other.txt", b"fine")  # the limit is per user
     docs.delete("a", docs.list("a")[0]["id"])
-    assert len(docs.list("a")) == 9
+    assert len(docs.list("a")) == 19
     assert not docs.db.run("SELECT 1 FROM dm_pieces WHERE user_id = ? AND body = ?", "zzz", "x")
 
 
@@ -166,5 +166,26 @@ def test_upload_endpoint(client, person):
 def test_upload_rate_limit(client, person):
     p = person()
     codes = [p.client.post("/upload", files={"file": ("a.txt", b"nope", "text/plain")}, headers=p.headers).status_code
-             for _ in range(6)]
-    assert codes[-1] == 429
+             for _ in range(26)]
+    assert codes[-1] == 429 and 429 not in codes[:25]
+
+
+def test_powerpoint_text_tables_and_notes_are_searchable(docs):
+    from pptx import Presentation
+    from pptx.util import Inches
+    deck = Presentation()
+    one = deck.slides.add_slide(deck.slide_layouts[5])
+    one.shapes.title.text = "Quarterly revenue"
+    table = one.shapes.add_table(2, 2, Inches(1), Inches(2), Inches(4), Inches(1)).table
+    table.cell(0, 0).text, table.cell(0, 1).text, table.cell(1, 0).text, table.cell(1, 1).text = "North", "1200", "South", "800"
+    two = deck.slides.add_slide(deck.slide_layouts[5])
+    two.shapes.title.text = "Hiring plan"
+    two.notes_slide.notes_text_frame.text = "Mention the zebra project"
+    buffer = io.BytesIO()
+    deck.save(buffer)
+    added = docs.add("u1", "plan.pptx", buffer.getvalue())
+    assert added["pages"] == 2
+    name, text, _ = docs.read_whole("u1", "plan")
+    assert "Quarterly revenue" in text and "North | 1200" in text and "Speaker notes: Mention the zebra" in text
+    assert "page 2" in search(docs, "u1", "zebra project hiring")
+    refused(docs, "old.ppt", b"\xd0\xcf\x11\xe0" + b"0" * 50, "save them as .docx or .pptx")

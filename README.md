@@ -14,7 +14,7 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
 ## Features
 
 - **Agent with tools** (LangChain): web search, live weather and document search
-- **Your own files (RAG)**: upload PDF (also scanned), Word, Excel, CSV, text or a picture, then ask
+- **Your own files (RAG)**: upload PDF (also scanned), Word, Excel, PowerPoint, CSV, text or a picture (several files at once, or a whole folder on a computer), then ask
   questions and get the file name and page or sheet; each user's files are private to them.
   Scans and pictures are read with Gemini (OCR)
 - **Reliability**: thumbs up / down on every answer (wrong answers can be exported and turned into tests),
@@ -24,6 +24,12 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
 - **Photos in chat**: paste a screenshot (Ctrl+V), drag a picture in or attach one; it shows as a small thumbnail
   you can remove, is shrunk in the browser, and the model looks at it. Click any photo to open it large and
   zoom (buttons, mouse wheel, double-tap, pinch) and move around it. Every answer has a Copy button
+- **WhatsApp chats (exported by you)**: DevMate never connects to WhatsApp. You export a chat yourself (Without media),
+  attach the .txt (Android) or .zip (iPhone), and ask who said what, or for a summary. Android and iPhone formats are read,
+  system notices and media lines are skipped, and the upload note warns that the chat holds other people's messages
+- **PDF and PowerPoint maker**: ask for a PDF or slides about a chat, a file or any topic. DevMate fills in the text,
+  the layout is fixed in code (python-pptx, fpdf2), and the file appears as a download button under the answer.
+  Files are private to the owner, kept 30 days and removed with the account
 - **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
 - **Your data, your control**: password reset by email, download all your data as a readable PDF (or JSON), delete your account
@@ -74,8 +80,8 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 103 automatic tests on every push (GitHub Actions). They use fake models, so they need no
-API key: login, password reset, account deletion and privacy between users, file upload for every type, streaming, errors, the backup model
+`pytest` runs 128 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+API key: login, password reset, account deletion and privacy between users, file upload for every type, WhatsApp parsing, PDF and slide files, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 
 ## Security
@@ -128,8 +134,8 @@ Optional environment variables:
 
 ## Limits and next steps
 
-- Password reset needs an email saved on the account (older accounts can add one under Account). Files are limited to 15 MB because of the free server; the first 30 scanned pages of a file are read.
+- Password reset needs an email saved on the account (older accounts can add one under Account). Up to 20 files per user. Files are limited to 15 MB because of the free server; the first 30 scanned pages of a file are read.
 - Answers can be wrong; check anything important.
-- Planned: a Python Run button and memory the user controls.
+- Made files are text only (no pictures or charts yet). Planned: a Python Run button and memory the user controls.
 
 Weather data by [Open-Meteo](https://open-meteo.com/).

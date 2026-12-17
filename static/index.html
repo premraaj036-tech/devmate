@@ -23,6 +23,7 @@
   button, .file { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
   button:active { transform: translateY(3px); box-shadow: 0 1px 0 #2b2170; }
   button:disabled { opacity: .5; }
+  @media (pointer: coarse) { #folderlabel { display: none; } }  /* phones cannot pick folders */
   #chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
   .rate { display: flex; gap: 6px; align-items: center; font-size: 13px; opacity: .85; margin: -4px 0 0 6px; }
   .rate button { padding: 2px 10px; font-size: 14px; background: rgba(255,255,255,.08); box-shadow: none; border: 1px solid rgba(160,150,255,.3); }
@@ -106,6 +107,10 @@
   #vbar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
   #vbar button { min-width: 48px; }
   .box.drop { outline: 2px dashed #9ee9ff; outline-offset: 2px; }
+  .made { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .made button { font-size: 13px; padding: 8px 12px; border-radius: 10px; cursor: pointer; color: #fff;
+    background: rgba(124, 92, 255, .35); border: 1px solid rgba(190, 170, 255, .6); text-align: left; }
+  .made button:disabled { opacity: .6; }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sources a { color: #9ee9ff; font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
         padding: 5px 9px; text-decoration: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -213,6 +218,7 @@
     <div id="chips">
       <button type="button">What is new in AI this week?</button>
       <button type="button">Summarize my uploaded file</button>
+      <button type="button">Make a PPT about Python basics</button>
       <button type="button">Explain Python decorators simply</button>
     </div>
   </section>
@@ -220,7 +226,8 @@
     <div class="box">
     <div id="tray" hidden></div>
     <div class="row">
-      <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,image/*" hidden></label>
+      <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,.pptx,image/*" hidden></label>
+      <label class="file" id="folderlabel" title="Upload every supported file in a folder (works in Chrome, Edge and Safari on a computer)">Folder<input id="folder" type="file" webkitdirectory hidden></label>
             <button id="mic" type="button" hidden>Mic</button>
       <textarea id="message" rows="1" maxlength="20000" placeholder="Ask anything, paste your code or a photo..."></textarea>
       <button id="send">Send</button>
@@ -243,11 +250,11 @@ window.thinking = false;
 const panelState = () => document.querySelector("main").classList.toggle("panel", !$("acct").hidden || !$("chats").hidden);
 const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
-function show(role, text, sources = [], pictures = []) {
+function show(role, text, sources = [], pictures = [], files = []) {
   landing(false);
   const box = document.createElement("div");
   box.className = "msg " + role;
-  fill(box, role, text, sources);
+  fill(box, role, text, sources, files);
   if (pictures.length) {
     const row = document.createElement("div");
     row.className = "photos";
@@ -262,7 +269,7 @@ function show(role, text, sources = [], pictures = []) {
   return box;
 }
 // Also used to redraw an answer while it is still arriving.
-function fill(box, role, text, sources = []) {
+function fill(box, role, text, sources = [], files = []) {
   box.replaceChildren();
   box.dataset.text = text;
   // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
@@ -290,6 +297,33 @@ function fill(box, role, text, sources = []) {
     });
     box.append(list);
   }
+  if (files.length) {  // PDF or slides that DevMate made: buttons to download them
+    const list = document.createElement("div");
+    list.className = "made";
+    files.forEach(f => {
+      const button = document.createElement("button");
+      button.type = "button"; button.textContent = "\u2B07 " + f.name + " (" + sizeText(f.size) + ")";
+      button.onclick = () => download(f, button);
+      list.append(button);
+    });
+    box.append(list);
+  }
+}
+function sizeText(bytes) { return bytes > 1e6 ? (bytes / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1e3)) + " KB"; }
+// The file is asked for with your login, then saved by the browser.
+async function download(file, button) {
+  const label = button ? button.textContent : "";
+  if (button) { button.disabled = true; button.textContent = "Getting " + file.name + "..."; }
+  try {
+    const reply = await fetch("/files/get", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                                              body: JSON.stringify({ id: file.id }) });
+    if (reply.status === 401) askLogin();
+    if (!reply.ok) { const data = await reply.json().catch(() => ({})); throw new Error(typeof data.detail === "string" ? data.detail : "Could not download that file."); }
+    const link = document.createElement("a"), url = URL.createObjectURL(await reply.blob());
+    link.href = url; link.download = file.name; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (error) { show("ai error", error.message); }
+  if (button) { button.disabled = false; button.textContent = label; }
 }
 
 // Thumbs under an answer. A thumbs-down helps me find and fix wrong answers.
@@ -455,7 +489,7 @@ async function loadHistory() {
     $("chat").replaceChildren();
     let asked = "";
     messages.forEach(m => {
-      const box = show(m.role, m.text, m.sources, m.pictures || []);
+      const box = show(m.role, m.text, m.sources, m.pictures || [], m.files || []);
       if (m.photos && !(m.pictures || []).length) {  // an old message whose picture is no longer there
         const tag = document.createElement("div");
         tag.className = "photonote"; tag.textContent = "\u{1F4F7} " + m.photos + (m.photos === 1 ? " photo" : " photos");
@@ -490,7 +524,7 @@ async function streamChat(body, box, signal) {
       const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
       if (event.type === "status" && !answer) box.textContent = event.text + "...";
       if (event.type === "text") fill(box, "ai", answer += event.text);
-      if (event.type === "done") { fill(box, "ai", event.answer, event.sources); finished = true; addRating(box, body.message); }
+      if (event.type === "done") { fill(box, "ai", event.answer, event.sources, event.files || []); finished = true; addRating(box, body.message); }
       if (atBottom) chat.scrollTop = chat.scrollHeight;  // do not pull back someone reading above
     }
   }
@@ -609,6 +643,24 @@ async function listDocs() {
     };
     row.append(name, remove); $("docs").append(row);
   });
+  let made = [];
+  try { made = await api("/files", {}); } catch (error) { return; }
+  if (!made.length) return;
+  const head = document.createElement("h3");
+  head.textContent = "Files DevMate made for you (kept 30 days)";
+  $("docs").append(head);
+  made.forEach(f => {
+    const row = document.createElement("div"), name = document.createElement("span");
+    const get = document.createElement("button"), remove = document.createElement("button");
+    row.className = "row"; get.type = remove.type = "button";
+    name.textContent = `${f.name} (${sizeText(f.size)})`; get.textContent = "Download"; remove.textContent = "Delete";
+    get.onclick = () => download(f, get);
+    remove.onclick = async () => {
+      if (!confirm("Delete this file for ever?")) return;
+      try { await api("/files/delete", { id: f.id }); listDocs(); } catch (error) { show("ai error", error.message); }
+    };
+    row.append(name, get, remove); $("docs").append(row);
+  });
 }
 async function loadAccount() {
   const me = await api("/me", {});
@@ -723,6 +775,14 @@ async function addPhoto(file) {
     photos.push({ url, data: url.split(",")[1] }); drawTray();
   } catch (error) { show("ai error", "Could not read that picture. Try a PNG, JPEG or WebP photo."); }
 }
+async function sendFile(file) {
+  const form = new FormData(); form.append("file", file);
+  const reply = await fetch("/upload", { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
+  if (reply.status === 401) askLogin();
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not upload that file.");
+  return data;
+}
 async function takeFile(file) {
   if (!file) return;
   if (file.type.startsWith("image/")) return addPhoto(file);  // pictures go with your next message
@@ -738,17 +798,36 @@ async function takeFile(file) {
   const note = show("ai", `Reading ${file.name.slice(0, 60)}... (scans and large files can take a few minutes)`);
   window.thinking = true;
   try {
-    const form = new FormData(); form.append("file", file);
-    const reply = await fetch("/upload", { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
-    if (reply.status === 401) askLogin();
-    const data = await reply.json().catch(() => ({}));
-    if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not upload that file.");
+    const data = await sendFile(file);
     note.textContent = `Ready: ${data.name}. Ask me about it.` + (data.note ? `\n${data.note}` : "");
     if (!$("docs").hidden) listDocs();
   } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
   window.thinking = false;
 }
-$("attach").onchange = e => { const file = e.target.files[0]; e.target.value = ""; takeFile(file); };
+$("attach").onchange = async e => { const list = [...e.target.files]; e.target.value = ""; for (const file of list) await takeFile(file); };
+// A whole folder: every supported file inside it is uploaded one after another. Hidden folders and
+// program folders (node_modules, .git, ...) are skipped, and pictures are not sent (they go with a message).
+const FOLDER_TYPES = /\.(pdf|docx|pptx|xlsx|csv|tsv|txt|md|json|zip)$/i, SKIP_DIRS = /(^|\/)(\.[^/]+|node_modules|__pycache__|venv|\.venv|dist|build)\//;
+$("folder").onchange = async e => {
+  const all = [...e.target.files]; e.target.value = "";
+  const path = f => f.webkitRelativePath || f.name;
+  const chosen = all.filter(f => FOLDER_TYPES.test(f.name) && !SKIP_DIRS.test(path(f)));
+  if (!chosen.length) { show("ai error", "No PDF, Word, PowerPoint, Excel, CSV or text files were found in that folder."); return; }
+  const left = chosen.length > 20 ? chosen.slice(0, 20) : chosen;
+  const skipped = all.length - left.length;
+  const note = show("ai", `Uploading ${left.length} files from the folder...` + (chosen.length > 20 ? " (DevMate keeps 20 files, so only the first 20 are used.)" : ""));
+  let done = 0, failed = [];
+  if (window.thinking) return;
+  window.thinking = true;
+  for (const file of left) {
+    try { await sendFile(file); done++; } catch (error) { failed.push(file.name + ": " + error.message); }
+    note.textContent = `Uploaded ${done} of ${left.length}...`;
+  }
+  note.textContent = `Folder done: ${done} of ${left.length} files are ready. ${skipped > 0 ? skipped + " other files (pictures, code, hidden or program folders) were skipped. " : ""}Ask me about them.`
+    + (failed.length ? "\nCould not read:\n" + failed.join("\n") : "");
+  window.thinking = false;
+  if (!$("docs").hidden) listDocs();
+};
 // Ctrl+V with a screenshot or copied picture. Copied text (even from Excel or Word) still pastes as text.
 $("message").addEventListener("paste", e => {
   const files = [...(e.clipboardData ? e.clipboardData.files : [])];

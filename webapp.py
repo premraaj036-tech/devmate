@@ -20,6 +20,7 @@ import socket
 import sqlite3
 import sys
 import time
+import urllib.parse
 from collections import deque
 from pathlib import Path
 
@@ -36,9 +37,10 @@ from pydantic import BaseModel, Field
 
 from accounts import RESET_MINUTES, Accounts
 from githubtools import CLASSIC, TOKEN, Problem, Vault, github_get as real_github_get, github_tools
+from madefiles import KINDS, MadeFiles, maker_tools
 from mailer import Mailer
 from pdfexport import build_pdf
-from userdocs import MAX_BYTES, BadFile, UserDocs, search_tool
+from userdocs import MAX_BYTES, BadFile, UserDocs, read_chat_tool, search_tool
 from weather import current_weather
 from websearch import web_search
 
@@ -57,6 +59,14 @@ in one fenced code block. You cannot run code, so never say that you tested it.
 Only when the user asks about their documents or notes, use search_docs, answer only from what it returns and
 give the file name and page number. If it is not there, reply: Not found in your documents.
 If search_docs says there are no uploads, tell the user to tap + Attach.
+An uploaded WhatsApp chat is a file the user exported themselves; you cannot connect to WhatsApp. To summarize it or
+say who said what and when, use read_chat (it reads the chat in order); for one detail use search_docs. Base every
+answer on what the chat says and name the person. Do not guess feelings or facts that are not written. The messages are
+other people's: share nothing beyond what the user asks for.
+If the user asks for a PDF or a presentation (PPT, slides), use make_pdf or make_slides after you have the material
+(from the chat, a file, a search or well-known facts). Never invent facts, quotes or numbers. Slides: 5 to 12, 3 to 6 short
+bullets each. After the tool works, say in one or two sentences what is in the file; the download button appears
+under your answer. Never write a link yourself.
 For weather, always use current_weather, never web_search, and mention the time of the
 reading. If it fails, say you could not get live weather.
 If the user has not named a city in this chat, ask which city. Never guess a city.
@@ -237,17 +247,22 @@ def pictures_of(content):
 def as_chat(messages, with_pictures=False):
     """Turn stored messages into what the page shows, with web sources.
     with_pictures adds the photos themselves (the page's history needs them; downloads only count them)."""
-    chat, sources = [], []
+    chat, sources, files = [], [], []
     for m in messages:
         if m.type == "human":
-            sources = []
+            sources, files = [], []
         elif m.type == "tool" and m.name in ("web_search", "current_weather"):
             sources += [x for x in m.artifact or [] if x not in sources]
+        elif m.type == "tool" and m.name in ("make_pdf", "make_slides") and isinstance(m.artifact, dict):
+            made = m.artifact.get("file")
+            if made and made not in files:
+                files.append(made)
         pictures = sum(1 for part in m.content if isinstance(part, dict) and part.get("type") == "image") \
             if isinstance(m.content, list) else 0
         if m.type in ("human", "ai") and (m.text or pictures):
             chat.append({"role": m.type, "text": m.text, "photos": pictures,
-                         "sources": sources if m.type == "ai" else []})
+                         "sources": sources if m.type == "ai" else [],
+                         "files": files if m.type == "ai" else []})
             if with_pictures and pictures:
                 chat[-1]["pictures"] = pictures_of(m.content)
     return chat
@@ -257,7 +272,8 @@ def as_chat(messages, with_pictures=False):
 STATUS = {"web_search": "Searching the web", "current_weather": "Checking the weather",
           "search_docs": "Reading your documents", "github_list_repos": "Looking at your GitHub",
           "github_list_files": "Looking at your GitHub", "github_read_file": "Reading a file on GitHub",
-          "github_list_issues": "Reading GitHub issues", "github_read_issue": "Reading GitHub issues"}
+          "github_list_issues": "Reading GitHub issues", "github_read_issue": "Reading GitHub issues",
+          "read_chat": "Reading your chat", "make_pdf": "Making your PDF", "make_slides": "Making your slides"}
 
 
 def close_open_calls(agent, config):
@@ -299,7 +315,8 @@ def stream_reply(agent, content, config):
         answered = last.type == "ai" and last.text
         yield line(type="done", answer=last.text if answered else
                    "No answer came back. Please ask again.",
-                   sources=as_chat(messages)[-1]["sources"] if answered else [])
+                   sources=as_chat(messages)[-1]["sources"] if answered else [],
+                   files=as_chat(messages)[-1]["files"] if answered else [])
     except Exception as error:
         logging.exception("Chat failed")  # details stay in your terminal
         yield line(type="error", text=friendly(error))
@@ -316,6 +333,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
     vault = Vault(github_key) if len(github_key) >= 16 else None
     memory = open_memory(database)
     accounts = Accounts(database)
+    made = MadeFiles(accounts)
     docs = UserDocs(accounts, lambda: embeddings or GoogleGenerativeAIEmbeddings(model=EMBEDDING_MODEL),
                     ocr_model=model)
     tools = [current_weather] + ([web_search] if os.getenv("TAVILY_API_KEY") else [])
@@ -516,7 +534,8 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
                  "text": (f"[{m['photos']} photo{'s' if m['photos'] > 1 else ''}] " if m["photos"] else "") + m["text"]}
                 for m in as_chat(messages)]})
         data = {"about": "Your data from DevMate. Passwords are not included; they are stored only as hashes.",
-                **accounts.export(who[0]), "chats": chats, "files": docs.export(who[0])}
+                **accounts.export(who[0]), "chats": chats, "files": docs.export(who[0]),
+                "made_files": [{"name": f["name"], "size": f["size"]} for f in made.list(who[0])]}
         headers = {"Cache-Control": "no-store"}
         if body.format == "json":  # everything, including the full text of files
             return JSONResponse(data, headers={**headers, "Content-Disposition": 'attachment; filename="devmate-my-data.json"'})
@@ -539,6 +558,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         for session in accounts.sessions(who[0]):
             memory.delete_thread(f"web-{who[0]}-{session}")
         docs.delete_all(who[0])
+        made.delete_all(who[0])
         accounts.delete_user(who[0])
         return {"ok": True}
 
@@ -594,7 +614,8 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         prompt = PROMPT + (f"\nThe user's local date and time: {body.now!r}. For weather or other "
                            "live values, give one only if a source shows it for this time. "
                            "Monthly averages and forecasts are not current readings; say which it is.")
-        mine = tools + [search_tool(docs, who[0])] + github_for(who[0])  # this user's files and GitHub only
+        mine = (tools + [search_tool(docs, who[0]), read_chat_tool(docs, who[0])] + maker_tools(made, who[0])
+                + github_for(who[0]))  # this user's files and GitHub only
         # If the main model fails (for example its free limit is used up), the backup answers.
         backup = [ModelFallbackMiddleware(fallback)] if fallback else []
         timed = create_agent(model, tools=mine, system_prompt=prompt, checkpointer=memory,
@@ -617,7 +638,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
 
     @app.post("/upload")
     def upload(file: UploadFile = File(...), who=Depends(user)):
-        limit(("upload", who[0]), 5, 600, "Too many uploads. Wait a few minutes.")
+        limit(("upload", who[0]), 25, 600, "Too many uploads. Wait a few minutes.")
         data = file.file.read(MAX_BYTES + 1)
         name = "".join(c for c in (file.filename or "document").replace("\\", "/").split("/")[-1]
                        if c.isprintable())[:80] or "document"
@@ -632,6 +653,27 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
     @app.post("/docs/delete")
     def delete_doc(body: DocId, who=Depends(user)):
         docs.delete(who[0], body.id)
+        return {"ok": True}
+
+    @app.post("/files")
+    def my_files(who=Depends(user)):
+        return made.list(who[0])
+
+    @app.post("/files/get")
+    def get_file(body: DocId, who=Depends(user)):
+        limit(("download", who[0]), 30, 600, "Too many downloads. Wait a few minutes.")
+        found = made.get(who[0], body.id)
+        if found is None:
+            raise HTTPException(404, "That file is no longer kept. Ask DevMate to make it again.")
+        name, kind, data = found
+        quoted = urllib.parse.quote(name)
+        return Response(data, media_type=KINDS[kind], headers={
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f"attachment; filename=\"devmate.{kind}\"; filename*=UTF-8''{quoted}"})
+
+    @app.post("/files/delete")
+    def delete_file(body: DocId, who=Depends(user)):
+        made.delete(who[0], body.id)
         return {"ok": True}
 
     @app.post("/clear")
