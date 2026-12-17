@@ -50,6 +50,19 @@ def test_the_type_comes_from_the_bytes_not_from_the_browser(me, model):
     assert model.photos[0] == ["image/jpeg"]
 
 
+def test_history_gives_the_photos_back_to_their_owner_only(make_app, model):
+    from fastapi.testclient import TestClient
+    client = TestClient(make_app(model))
+    ann, ben = Person(client), Person(client)
+    send(ann, [picture("PNG"), picture("JPEG")], message="two")
+    mine = ann.post("/history", session=ann.session).json()
+    assert [p.split(",")[0] for p in mine[0]["pictures"]] == ["data:image/png;base64", "data:image/jpeg;base64"]
+    assert base64.b64decode(mine[0]["pictures"][0].split(",")[1]).startswith(b"\x89PNG")
+    assert "pictures" not in mine[1]                       # the answer has none
+    assert ben.post("/history", session=ann.session).json() == []
+    assert "data:image" not in json.dumps(ann.post("/account/export", format="json").json())
+
+
 def test_history_shows_how_many_photos_were_sent(me):
     send(me, [picture(), picture()], message="two pictures")
     history = me.post("/history", session=me.session).json()

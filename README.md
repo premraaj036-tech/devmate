@@ -22,7 +22,8 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
 - **GitHub connector (read-only)**: a user pastes a fine-grained token they made with Read-only permissions, and
   DevMate can list their repositories, read files and read issues. It can never change anything on GitHub
 - **Photos in chat**: paste a screenshot (Ctrl+V), drag a picture in or attach one; it shows as a small thumbnail
-  you can remove, is shrunk in the browser, and the model looks at it. Every answer has a Copy button
+  you can remove, is shrunk in the browser, and the model looks at it. Click any photo to open it large and
+  zoom (buttons, mouse wheel, double-tap, pinch) and move around it. Every answer has a Copy button
 - **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
 - **Your data, your control**: password reset by email, download all your data as a readable PDF (or JSON), delete your account
@@ -73,7 +74,7 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 102 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+`pytest` runs 103 automatic tests on every push (GitHub Actions). They use fake models, so they need no
 API key: login, password reset, account deletion and privacy between users, file upload for every type, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 

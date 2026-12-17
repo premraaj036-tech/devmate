@@ -99,6 +99,12 @@
   .photos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .photos img { max-width: 140px; max-height: 140px; border-radius: 10px; object-fit: cover; }
   .photonote { font-size: 12px; opacity: .7; margin-bottom: 6px; }
+  .photos img, .thumb img { cursor: zoom-in; }
+  #viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgba(3, 2, 12, .97); }
+  #stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  #big { max-width: 100%; max-height: 100%; transform-origin: center; user-select: none; -webkit-user-drag: none; will-change: transform; }
+  #vbar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #vbar button { min-width: 48px; }
   .box.drop { outline: 2px dashed #9ee9ff; outline-offset: 2px; }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sources a { color: #9ee9ff; font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
@@ -154,6 +160,13 @@
     <p id="rproblem" class="note" role="alert"></p>
   </form>
 </section>
+<div id="viewer" hidden role="dialog" aria-label="Photo viewer">
+  <div id="stage"><img id="big" alt="Your photo" draggable="false"></div>
+  <div id="vbar"><button id="zout" type="button" aria-label="Zoom out">&minus;</button>
+    <button id="zreset" type="button" aria-label="Back to normal size">100%</button>
+    <button id="zin" type="button" aria-label="Zoom in">+</button>
+    <button id="vclose" type="button">Close</button></div>
+</div>
 <main hidden>
   <header><h1>DevMate</h1><div class="row">
     <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
@@ -238,7 +251,10 @@ function show(role, text, sources = [], pictures = []) {
   if (pictures.length) {
     const row = document.createElement("div");
     row.className = "photos";
-    pictures.forEach(url => { const img = document.createElement("img"); img.src = url; img.alt = "Your photo"; row.append(img); });
+    pictures.forEach(url => {
+      const img = document.createElement("img");
+      img.src = url; img.alt = "Your photo"; img.title = "Click to see it large"; row.append(img);
+    });
     box.prepend(row);
   }
   $("chat").append(box);
@@ -439,8 +455,8 @@ async function loadHistory() {
     $("chat").replaceChildren();
     let asked = "";
     messages.forEach(m => {
-      const box = show(m.role, m.text, m.sources);
-      if (m.photos) {  // the pictures themselves are not kept for display, only how many there were
+      const box = show(m.role, m.text, m.sources, m.pictures || []);
+      if (m.photos && !(m.pictures || []).length) {  // an old message whose picture is no longer there
         const tag = document.createElement("div");
         tag.className = "photonote"; tag.textContent = "\u{1F4F7} " + m.photos + (m.photos === 1 ? " photo" : " photos");
         box.prepend(tag);
@@ -674,7 +690,7 @@ function drawTray() {
   $("tray").replaceChildren(); $("tray").hidden = !photos.length;
   photos.forEach((photo, i) => {
     const wrap = document.createElement("div"), img = document.createElement("img"), x = document.createElement("button");
-    wrap.className = "thumb"; img.src = photo.url; img.alt = "Photo " + (i + 1);
+    wrap.className = "thumb"; img.src = photo.url; img.alt = "Photo " + (i + 1); img.title = "Click to see it large";
     x.type = "button"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Remove this photo"); x.title = "Remove";
     x.onclick = () => { photos.splice(i, 1); drawTray(); };
     wrap.append(img, x); $("tray").append(wrap);
@@ -747,6 +763,87 @@ composer.addEventListener("dragleave", () => composer.classList.remove("drop"));
 composer.addEventListener("drop", e => {
   e.preventDefault(); composer.classList.remove("drop");
   [...e.dataTransfer.files].forEach(takeFile);
+});
+// Photo viewer: click a photo to see it large. Zoom with the buttons, the mouse wheel, double-click or
+// double-tap, or by pinching. Drag to move around a zoomed photo. Esc, Close or a click outside closes it.
+const view = { scale: 1, x: 0, y: 0 }, pointers = new Map();
+const stage = $("stage"), big = $("big");
+let pinch = 0, moved = false, lastTap = [0, 0, 0];
+function paint() {
+  if (view.scale <= 1) { view.x = view.y = 0; }
+  else {  // keep the photo from being dragged out of sight
+    const mx = Math.max(0, (big.clientWidth * view.scale - stage.clientWidth) / 2);
+    const my = Math.max(0, (big.clientHeight * view.scale - stage.clientHeight) / 2);
+    view.x = Math.min(mx, Math.max(-mx, view.x)); view.y = Math.min(my, Math.max(-my, view.y));
+  }
+  big.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  $("zreset").textContent = Math.round(view.scale * 100) + "%";
+  stage.style.cursor = view.scale > 1 ? "grab" : "default";
+}
+// px, py: the spot that should stay still while zooming, measured from the middle of the stage
+function zoomTo(next, px = 0, py = 0) {
+  next = Math.min(6, Math.max(1, next));
+  view.x = px - (px - view.x) * (next / view.scale);
+  view.y = py - (py - view.y) * (next / view.scale);
+  view.scale = next; paint();
+}
+function fromMiddle(x, y) { const r = stage.getBoundingClientRect(); return [x - r.left - r.width / 2, y - r.top - r.height / 2]; }
+function openViewer(src) {
+  big.src = src; view.scale = 1; view.x = view.y = 0; pointers.clear();
+  $("viewer").hidden = false; paint(); $("vclose").focus();
+}
+function closeViewer() { $("viewer").hidden = true; big.removeAttribute("src"); pointers.clear(); pinch = 0; }
+big.onload = paint;
+document.addEventListener("click", e => {
+  const img = e.target.closest(".photos img, .thumb img");
+  if (img) openViewer(img.src);
+});
+stage.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [px, py] = fromMiddle(e.clientX, e.clientY);
+  zoomTo(view.scale * Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.002), px, py);  // more turn, more zoom
+}, { passive: false });
+const gap = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+stage.addEventListener("pointerdown", e => {
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  try { stage.setPointerCapture(e.pointerId); } catch (error) { /* not needed everywhere */ }
+  if (pointers.size === 1) moved = false;
+  pinch = pointers.size === 2 ? gap() : 0;
+});
+stage.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  const [ox, oy] = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) {  // two fingers: pinch
+    const now = gap(), [a, b] = [...pointers.values()];
+    if (pinch) { const [px, py] = fromMiddle((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); zoomTo(view.scale * now / pinch, px, py); }
+    pinch = now; moved = true; return;
+  }
+  if (Math.abs(e.clientX - ox) + Math.abs(e.clientY - oy) > 1) moved = true;
+  if (view.scale > 1) { view.x += e.clientX - ox; view.y += e.clientY - oy; paint(); }
+});
+function lift(e) {
+  const wasOne = pointers.size === 1;
+  pointers.delete(e.pointerId); pinch = 0;
+  if (!wasOne || moved || e.type === "pointercancel") return;
+  const now = Date.now(), [t, x, y] = lastTap;  // a quick second tap in the same place zooms
+  if (now - t < 350 && Math.hypot(e.clientX - x, e.clientY - y) < 30) {
+    const [px, py] = fromMiddle(e.clientX, e.clientY);
+    zoomTo(view.scale > 1 ? 1 : 2.5, px, py); lastTap = [0, 0, 0];
+  } else lastTap = [now, e.clientX, e.clientY];
+}
+stage.addEventListener("pointerup", lift);
+stage.addEventListener("pointercancel", lift);
+stage.addEventListener("click", e => { if (e.target === stage && !moved) closeViewer(); });  // outside the photo
+$("zin").onclick = () => zoomTo(view.scale * 1.5);
+$("zout").onclick = () => zoomTo(view.scale / 1.5);
+$("zreset").onclick = () => zoomTo(1);
+$("vclose").onclick = closeViewer;
+document.addEventListener("keydown", e => {
+  if ($("viewer").hidden) return;
+  if (e.key === "Escape") closeViewer();
+  if (e.key === "+" || e.key === "=") zoomTo(view.scale * 1.5);
+  if (e.key === "-") zoomTo(view.scale / 1.5);
 });
 start();
 </script>

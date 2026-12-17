@@ -221,8 +221,22 @@ def open_memory(database):
     return SqliteSaver(sqlite3.connect(database, check_same_thread=False))
 
 
-def as_chat(messages):
-    """Turn stored messages into what the page shows, with web sources."""
+PHOTO_TYPES = ("image/png", "image/jpeg", "image/webp")
+BASE64 = re.compile(r"^[A-Za-z0-9+/]+={0,2}$")
+
+
+def pictures_of(content):
+    """The photos in a message as data: addresses the page can show (only types we accept)."""
+    if not isinstance(content, list):
+        return []
+    return [f"data:{part['mime_type']};base64,{part['base64']}" for part in content
+            if isinstance(part, dict) and part.get("type") == "image" and part.get("mime_type") in PHOTO_TYPES
+            and isinstance(part.get("base64"), str) and BASE64.match(part["base64"])]
+
+
+def as_chat(messages, with_pictures=False):
+    """Turn stored messages into what the page shows, with web sources.
+    with_pictures adds the photos themselves (the page's history needs them; downloads only count them)."""
     chat, sources = [], []
     for m in messages:
         if m.type == "human":
@@ -234,6 +248,8 @@ def as_chat(messages):
         if m.type in ("human", "ai") and (m.text or pictures):
             chat.append({"role": m.type, "text": m.text, "photos": pictures,
                          "sources": sources if m.type == "ai" else []})
+            if with_pictures and pictures:
+                chat[-1]["pictures"] = pictures_of(m.content)
     return chat
 
 
@@ -561,7 +577,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
     @app.post("/history")
     def history(body: Session, who=Depends(user)):
         messages = agent.get_state(config(who[0], body.session)).values.get("messages", [])
-        return as_chat(messages)
+        return as_chat(messages, with_pictures=True)
 
     @app.post("/chat")
     def chat(body: Chat, who=Depends(user)):
