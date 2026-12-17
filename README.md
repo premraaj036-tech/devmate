@@ -21,6 +21,8 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
   a backup model if the main one fails, and clear messages when a limit is reached
 - **GitHub connector (read-only)**: a user pastes a fine-grained token they made with Read-only permissions, and
   DevMate can list their repositories, read files and read issues. It can never change anything on GitHub
+- **Photos in chat**: paste a screenshot (Ctrl+V), drag a picture in or attach one; it shows as a small thumbnail
+  you can remove, is shrunk in the browser, and the model looks at it. Every answer has a Copy button
 - **Chat feel**: replies appear as they are written, a Stop button, and voice typing
 - **Accounts**: Google sign-in or username and password, private history per user, daily limit
 - **Your data, your control**: password reset by email, download all your data as a readable PDF (or JSON), delete your account
@@ -71,7 +73,7 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 88 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+`pytest` runs 102 automatic tests on every push (GitHub Actions). They use fake models, so they need no
 API key: login, password reset, account deletion and privacy between users, file upload for every type, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 
@@ -80,6 +82,8 @@ and the weather tool. `evals.py` is separate: it needs a real model and checks a
 - The web app has no tool that reads, writes or runs files on the server, and never runs visitors' code.
 - Passwords are stored as salted scrypt hashes, and login tokens as SHA-256 hashes.
 - Each chat and each PDF is tied to the logged-in user, so users cannot open each other's.
+- Photos sent with a message are checked on the server: at most 3, 2.5 MB each, only PNG, JPEG or WebP
+  (the type is read from the bytes, not trusted from the browser), and huge requests are refused early.
 - Uploads are limited: 15 MB, 10 files per user, a few uploads every 10 minutes, and zip files that
   unpack to something huge are refused.
 - Password reset links are random, stored hashed, valid for 30 minutes, work once, and log every device out.

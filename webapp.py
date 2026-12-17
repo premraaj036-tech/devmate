@@ -8,6 +8,8 @@ Every visitor logs in with Google or a username and password, and sees only thei
 Safety: the web page cannot read, change or run any file on this computer.
 Visitors paste their own code and get a corrected copy back.
 """
+import base64
+import binascii
 import html
 import json
 import logging
@@ -28,7 +30,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ModelFallbackMiddleware
 from langchain.chat_models import init_chat_model
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import BaseModel, Field
 
@@ -50,7 +52,7 @@ English message gets an English reply, even if earlier messages were in another 
 Use Hindi or Hinglish only if the latest message is written that way or the user asks for
 it. If you are not sure, say so. For health, legal or money matters, give general information and say
 when to see a professional. Refuse requests that could seriously harm someone.
-If the user shares code, explain the problem briefly and give the full corrected code
+If the user adds a photo, look at it and answer about what you see. If the user shares code, explain the problem briefly and give the full corrected code
 in one fenced code block. You cannot run code, so never say that you tested it.
 Only when the user asks about their documents or notes, use search_docs, answer only from what it returns and
 give the file name and page number. If it is not there, reply: Not found in your documents.
@@ -81,9 +83,14 @@ USERNAME = r"^[A-Za-z0-9_.]{3,30}$"
 EMAIL = re.compile(r"^[^@\s<>\"',;]{1,64}@[^@\s<>\"',;]{1,190}\.[^@\s<>\"',;]{2,63}$")
 
 
+MAX_PHOTOS = 3
+MAX_PHOTO_BYTES = 2_500_000  # the page shrinks photos first, so real ones are far smaller
+
+
 class Chat(BaseModel):
     session: str = Field(pattern=SESSION)
     message: str = Field(min_length=1, max_length=20000)
+    photos: list[str] = Field(default=[], max_length=MAX_PHOTOS)  # base64 pictures added to this message
     code: str = Field(default="", max_length=20000)
     now: str = Field(default="", max_length=120)  # the visitor's local time
 
@@ -156,6 +163,31 @@ def verify_google(credential, client_id):
     return id_token.verify_oauth2_token(credential, requests.Request(), client_id)
 
 
+def photo_blocks(photos):
+    """Check pictures sent with a message and turn them into what the model reads.
+    The type comes from the bytes themselves, never from what the browser says."""
+    blocks = []
+    for item in photos:
+        try:
+            if len(item) > MAX_PHOTO_BYTES * 4 // 3 + 8:
+                raise ValueError("too big")
+            raw = base64.b64decode(item, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(400, "That photo is too big or could not be read.")
+        if len(raw) > MAX_PHOTO_BYTES:
+            raise HTTPException(400, "That photo is too big. Try a smaller one.")
+        if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            kind = "image/png"
+        elif raw.startswith(b"\xff\xd8\xff"):
+            kind = "image/jpeg"
+        elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            kind = "image/webp"
+        else:
+            raise HTTPException(400, "Only PNG, JPEG or WebP photos can be added.")
+        blocks.append({"type": "image", "base64": item, "mime_type": kind})
+    return blocks
+
+
 def clean_email(text):
     """The email in lower case, "" if none was given. Raises a message the page can show."""
     text = text.strip().lower()
@@ -197,8 +229,10 @@ def as_chat(messages):
             sources = []
         elif m.type == "tool" and m.name in ("web_search", "current_weather"):
             sources += [x for x in m.artifact or [] if x not in sources]
-        if m.type in ("human", "ai") and m.text:
-            chat.append({"role": m.type, "text": m.text,
+        pictures = sum(1 for part in m.content if isinstance(part, dict) and part.get("type") == "image") \
+            if isinstance(m.content, list) else 0
+        if m.type in ("human", "ai") and (m.text or pictures):
+            chat.append({"role": m.type, "text": m.text, "photos": pictures,
                          "sources": sources if m.type == "ai" else []})
     return chat
 
@@ -230,12 +264,12 @@ def friendly(error):
     return "DevMate could not answer. Please try again."
 
 
-def stream_reply(agent, text, config):
+def stream_reply(agent, content, config):
     """Yield one JSON line per event: status, text pieces, then the full answer."""
     line = lambda **event: json.dumps(event) + "\n"
     try:
         close_open_calls(agent, config)
-        for chunk, _ in agent.stream({"messages": [("user", text)]}, config,
+        for chunk, _ in agent.stream({"messages": [HumanMessage(content=content)]}, config,
                                      stream_mode="messages"):
             if not isinstance(chunk, AIMessage):
                 continue  # tool results are not shown as they arrive
@@ -272,6 +306,14 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
     agent = create_agent(model, tools=tools, system_prompt=PROMPT, checkpointer=memory)  # for reading history
     recent = {}  # key -> times of recent requests
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def refuse_huge_messages(request, call_next):
+        """A chat message with three photos is a few MB. Anything near 12 MB is not a chat message."""
+        size = request.headers.get("content-length", "")
+        if request.url.path == "/chat" and size.isdigit() and int(size) > 12_000_000:
+            return JSONResponse({"detail": "That message is too big."}, status_code=413)
+        return await call_next(request)
 
     def limit(key, most, seconds=60, message="Too many requests. Wait a minute."):
         now = time.time()
@@ -454,7 +496,8 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
             messages = agent.get_state(config(who[0], session)).values.get("messages", [])
             title = next((c["title"] for c in accounts.chats(who[0]) if c["id"] == session), "")
             chats.append({"title": title, "messages": [
-                {"from": "you" if m["role"] == "human" else "DevMate", "text": m["text"]}
+                {"from": "you" if m["role"] == "human" else "DevMate",
+                 "text": (f"[{m['photos']} photo{'s' if m['photos'] > 1 else ''}] " if m["photos"] else "") + m["text"]}
                 for m in as_chat(messages)]})
         data = {"about": "Your data from DevMate. Passwords are not included; they are stored only as hashes.",
                 **accounts.export(who[0]), "chats": chats, "files": docs.export(who[0])}
@@ -529,6 +572,8 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         text = body.message
         if body.code.strip():
             text += f"\n\nMy code:\n```\n{body.code}\n```"
+        pictures = photo_blocks(body.photos)
+        content = [{"type": "text", "text": text}] + pictures if pictures else text
         # Without this the model has to guess the date and whether it is day or night.
         prompt = PROMPT + (f"\nThe user's local date and time: {body.now!r}. For weather or other "
                            "live values, give one only if a source shows it for this time. "
@@ -539,7 +584,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         timed = create_agent(model, tools=mine, system_prompt=prompt, checkpointer=memory,
                              middleware=backup)
         accounts.save_chat(who[0], body.session, body.message[:50])  # listed even if stopped
-        return StreamingResponse(stream_reply(timed, text, config(who[0], body.session)),
+        return StreamingResponse(stream_reply(timed, content, config(who[0], body.session)),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

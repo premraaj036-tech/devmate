@@ -90,6 +90,16 @@
   main.landing .box textarea#message { order: -1; flex: 1 1 100%; min-height: 64px; }
   main.landing #send { margin-left: auto; }
   .box textarea#message { border: 0; background: transparent; outline: 0; min-height: 44px; }
+  #tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 4px 10px; }
+  .thumb { position: relative; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: #07060f;
+        border: 1px solid rgba(160, 150, 255, .5); animation: in .25s ease-out; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb button { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+        font-size: 15px; line-height: 1; background: rgba(0, 0, 0, .75); box-shadow: none; }
+  .photos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .photos img { max-width: 140px; max-height: 140px; border-radius: 10px; object-fit: cover; }
+  .photonote { font-size: 12px; opacity: .7; margin-bottom: 6px; }
+  .box.drop { outline: 2px dashed #9ee9ff; outline-offset: 2px; }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sources a { color: #9ee9ff; font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
         padding: 5px 9px; text-decoration: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -195,14 +205,15 @@
   </section>
   <form id="form">
     <div class="box">
+    <div id="tray" hidden></div>
     <div class="row">
-      <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css" hidden></label>
+      <label class="file" id="attachlabel">+ Attach<input id="attach" type="file" accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,image/*" hidden></label>
             <button id="mic" type="button" hidden>Mic</button>
-      <textarea id="message" rows="1" maxlength="20000" placeholder="Ask anything, or paste your code..."></textarea>
+      <textarea id="message" rows="1" maxlength="20000" placeholder="Ask anything, paste your code or a photo..."></textarea>
       <button id="send">Send</button>
     </div>
     </div>
-    <p class="note">Your questions, code, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
+    <p class="note">Your questions, code, photos, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
 </main>
 <script>
@@ -219,11 +230,17 @@ window.thinking = false;
 const panelState = () => document.querySelector("main").classList.toggle("panel", !$("acct").hidden || !$("chats").hidden);
 const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
-function show(role, text, sources = []) {
+function show(role, text, sources = [], pictures = []) {
   landing(false);
   const box = document.createElement("div");
   box.className = "msg " + role;
   fill(box, role, text, sources);
+  if (pictures.length) {
+    const row = document.createElement("div");
+    row.className = "photos";
+    pictures.forEach(url => { const img = document.createElement("img"); img.src = url; img.alt = "Your photo"; row.append(img); });
+    box.prepend(row);
+  }
   $("chat").append(box);
   $("chat").scrollTop = $("chat").scrollHeight;
   return box;
@@ -268,6 +285,7 @@ function addRating(box, question) {
     const button = document.createElement("button");
     button.type = "button"; button.textContent = label;
     button.title = "Send this question and answer to the developer";
+    button.className = "vote";
     button.onclick = async () => {
       let comment = "";
       if (rating === "down") {
@@ -276,12 +294,20 @@ function addRating(box, question) {
       }
       try {
         await api("/feedback", { rating, comment, question, answer: box.dataset.text || "" });
-        bar.textContent = "Thanks for the feedback.";
+        bar.querySelectorAll(".vote").forEach(b => b.remove());
+        bar.append("Thanks for the feedback.");
       } catch (error) { bar.textContent = error.message; }
     };
     return button;
   };
-  bar.append(make("\u{1F44D}", "up"), make("\u{1F44E}", "down"));
+  const copy = document.createElement("button");
+  copy.type = "button"; copy.textContent = "Copy"; copy.title = "Copy this answer";
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(box.dataset.text || ""); copy.textContent = "Copied"; }
+    catch (error) { copy.textContent = "Select the text and press Ctrl+C"; }
+    setTimeout(() => copy.textContent = "Copy", 1800);
+  };
+  bar.append(copy, make("\u{1F44D}", "up"), make("\u{1F44E}", "down"));
   box.after(bar);
 }
 
@@ -414,6 +440,11 @@ async function loadHistory() {
     let asked = "";
     messages.forEach(m => {
       const box = show(m.role, m.text, m.sources);
+      if (m.photos) {  // the pictures themselves are not kept for display, only how many there were
+        const tag = document.createElement("div");
+        tag.className = "photonote"; tag.textContent = "\u{1F4F7} " + m.photos + (m.photos === 1 ? " photo" : " photos");
+        box.prepend(tag);
+      }
       if (m.role === "human") asked = m.text; else addRating(box, asked);
     });
     landing(!messages.length);
@@ -456,22 +487,24 @@ $("send").onclick = event => {
 };
 $("form").onsubmit = async event => {
   event.preventDefault();
-  const message = $("message").value.trim();
-  if (!message || window.thinking) return;
-  show("human", message);
+  const typed = $("message").value.trim();
+  if ((!typed && !photos.length) || window.thinking) return;
+  const sent = photos.splice(0); drawTray();  // the photos leave the tray with this message
+  const message = typed || (sent.length > 1 ? "Please look at these photos." : "Please look at this photo.");
+  show("human", message, [], sent.map(p => p.url));
   const box = show("ai", "Thinking...");
   window.thinking = true; stopper = new AbortController();
   $("send").textContent = "Stop";
   $("message").value = ""; grow();
   try {
-    await streamChat({ message, now: new Date().toString().slice(0, 100) }, box, stopper.signal);
+    await streamChat({ message, photos: sent.map(p => p.data), now: new Date().toString().slice(0, 100) }, box, stopper.signal);
   } catch (error) {
     if (error.name === "AbortError") {
       if (box.textContent === "Thinking..." || box.textContent.endsWith("...")) box.textContent = "";
       box.append(box.textContent ? "\n(Stopped)" : "(Stopped)");
     } else {
       box.className = "msg ai error"; box.textContent = error.message;
-      $("message").value = message; grow();  // so you can try again
+      $("message").value = typed; photos.push(...sent); drawTray(); grow();  // so you can try again
     }
   }
   window.thinking = false; $("send").textContent = "Send";
@@ -635,10 +668,49 @@ $("list").onclick = () => {
   if (!$("chats").hidden) { listChats(); listDocs(); }
 };
 const CODE = /\.(py|js|ts|java|c|cpp|html|css)$/i;  // these go into the code box; the rest are uploaded
-$("attach").onchange = async e => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file || window.thinking) return;
+const photos = [];  // pictures waiting to go with the next message: { url (to show), data (to send) }
+const MAX_PHOTOS = 3;
+function drawTray() {
+  $("tray").replaceChildren(); $("tray").hidden = !photos.length;
+  photos.forEach((photo, i) => {
+    const wrap = document.createElement("div"), img = document.createElement("img"), x = document.createElement("button");
+    wrap.className = "thumb"; img.src = photo.url; img.alt = "Photo " + (i + 1);
+    x.type = "button"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Remove this photo"); x.title = "Remove";
+    x.onclick = () => { photos.splice(i, 1); drawTray(); };
+    wrap.append(img, x); $("tray").append(wrap);
+  });
+  grow();
+}
+// Smaller pictures are quicker and cheaper to send, and the text in them stays readable.
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), source = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+      const pen = canvas.getContext("2d");
+      pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height);  // transparent parts become white
+      pen.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(source);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(source); reject(new Error("not a picture")); };
+    img.src = source;
+  });
+}
+async function addPhoto(file) {
+  if (photos.length >= MAX_PHOTOS) { show("ai error", "You can add up to " + MAX_PHOTOS + " photos to one message."); return; }
+  try {
+    const url = await shrink(file);
+    if (photos.length >= MAX_PHOTOS) return;
+    photos.push({ url, data: url.split(",")[1] }); drawTray();
+  } catch (error) { show("ai error", "Could not read that picture. Try a PNG, JPEG or WebP photo."); }
+}
+async function takeFile(file) {
+  if (!file) return;
+  if (file.type.startsWith("image/")) return addPhoto(file);  // pictures go with your next message
+  if (window.thinking) return;
   if (CODE.test(file.name)) {
     const text = await file.text();
     const room = 20000 - $("message").value.length - 40;
@@ -659,7 +731,23 @@ $("attach").onchange = async e => {
     if (!$("docs").hidden) listDocs();
   } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
   window.thinking = false;
-};
+}
+$("attach").onchange = e => { const file = e.target.files[0]; e.target.value = ""; takeFile(file); };
+// Ctrl+V with a screenshot or copied picture. Copied text (even from Excel or Word) still pastes as text.
+$("message").addEventListener("paste", e => {
+  const files = [...(e.clipboardData ? e.clipboardData.files : [])];
+  if (!files.length || e.clipboardData.getData("text/plain")) return;
+  e.preventDefault(); files.forEach(takeFile);
+});
+const composer = document.querySelector(".box");
+["dragenter", "dragover"].forEach(type => composer.addEventListener(type, e => {
+  if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); composer.classList.add("drop"); }
+}));
+composer.addEventListener("dragleave", () => composer.classList.remove("drop"));
+composer.addEventListener("drop", e => {
+  e.preventDefault(); composer.classList.remove("drop");
+  [...e.dataTransfer.files].forEach(takeFile);
+});
 start();
 </script>
 <script type="module">

@@ -28,6 +28,7 @@ class FakeChat(BaseChatModel):
     and 'CALL name {args}' calls the tool with that name."""
     reply: str = "one two three four five six seven eight"
     seen: list = []
+    photos: list = []  # the picture types in each human message that reached the model
 
     @property
     def _llm_type(self):
@@ -40,6 +41,9 @@ class FakeChat(BaseChatModel):
         last = messages[-1]
         text = last.text if last.type == "human" else ""
         self.seen.append([m.text for m in messages if m.type == "system"][:1])
+        if last.type == "human":
+            self.photos.append([b["mime_type"] for b in last.content
+                                if isinstance(last.content, list) and isinstance(b, dict) and b.get("type") == "image"])
         if "boom" in text:
             raise RuntimeError("model down")
         if "quota" in text:
