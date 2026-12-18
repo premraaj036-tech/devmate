@@ -19,3 +19,9 @@ def test_no_file_or_code_tools_are_exposed_on_the_web():
     names = {t.name for t in [webapp.current_weather]}
     assert not names & {"read_file", "write_file", "run_tests", "list_files"}
     assert "read_file" not in webapp.PROMPT and "run_tests" not in webapp.PROMPT
+
+
+def test_health_page_is_public_and_shows_nothing_private(client):
+    reply = client.get("/health")
+    assert reply.status_code == 200 and reply.json() == {"ok": True}
+    assert client.head("/health").status_code == 200

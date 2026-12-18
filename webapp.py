@@ -439,6 +439,11 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         # The user's id is part of the key, so nobody can open another person's chat.
         return {"configurable": {"thread_id": f"web-{user_id}-{session}"}, "recursion_limit": 12}
 
+    @app.api_route("/health", methods=["GET", "HEAD"])
+    def health():
+        # Used only to keep the free server awake. It shows nothing private.
+        return {"ok": True}
+
     @app.get("/config")
     def settings():
         return {"google_client_id": google_client_id, "invite_required": bool(access_code),
