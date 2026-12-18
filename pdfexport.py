@@ -131,6 +131,11 @@ def build_pdf(data):
         paragraph(f"Question: {short(rating['question'], 500)}\nAnswer: {short(rating['answer'], 500)}"
                   + (f"\nYour comment: {rating['comment']}" if rating["comment"] else ""))
 
+    review = data.get("review")
+    heading("Your review of DevMate")
+    paragraph(f"{review['stars']} of 5 stars" + (f"\n{review['comment']}" if review["comment"] else "") if review
+              else "No review.")
+
     days = data["messages_per_day"]
     heading("Messages sent per day")
     paragraph("\n".join(f"{day}: {used}" for day, used in days.items()) or "None yet.")

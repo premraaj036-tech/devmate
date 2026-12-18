@@ -19,6 +19,8 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS dm_feedback (user_id TEXT NOT NULL, session TEXT NOT NULL,"
     " rating INTEGER NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,"
     " comment TEXT NOT NULL, created BIGINT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS dm_reviews (user_id TEXT PRIMARY KEY, stars INTEGER NOT NULL,"
+    " comment TEXT NOT NULL, created BIGINT NOT NULL, updated BIGINT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS dm_usage (user_id TEXT NOT NULL, day TEXT NOT NULL,"
     " used INTEGER NOT NULL, PRIMARY KEY (user_id, day))",
     "CREATE TABLE IF NOT EXISTS dm_github (user_id TEXT PRIMARY KEY, token TEXT NOT NULL,"
@@ -195,6 +197,17 @@ class Accounts:
                  " VALUES (?, ?, ?, ?, ?, ?, ?)", user_id, session, rating, question[:2000],
                  answer[:4000], comment[:500], int(time.time()))
 
+    def save_review(self, user_id, stars, comment):
+        """One review per user (1 to 5 stars and some words). Saving again replaces it."""
+        now = int(time.time())
+        self.run("INSERT INTO dm_reviews (user_id, stars, comment, created, updated) VALUES (?, ?, ?, ?, ?)"
+                 " ON CONFLICT (user_id) DO UPDATE SET stars = excluded.stars, comment = excluded.comment,"
+                 " updated = excluded.updated", user_id, int(stars), comment[:1000], now, now)
+
+    def review_of(self, user_id):
+        rows = self.run("SELECT stars, comment FROM dm_reviews WHERE user_id = ?", user_id)
+        return {"stars": rows[0][0], "comment": rows[0][1]} if rows else {"stars": 0, "comment": ""}
+
     def count_message(self, user_id):
         """Add one to today's count and return it."""
         day = time.strftime("%Y-%m-%d", time.gmtime())
@@ -209,18 +222,20 @@ class Accounts:
         feedback = self.run("SELECT session, rating, question, answer, comment, created FROM dm_feedback"
                             " WHERE user_id = ? ORDER BY created", user_id)
         usage = self.run("SELECT day, used FROM dm_usage WHERE user_id = ? ORDER BY day", user_id)
+        review = self.review_of(user_id)
         github = self.github_of(user_id)
         return {
             "account": {"name": name, "email": email or "", "login": "password" if has_password else "Google"},
             "feedback": [{"chat": s, "rating": "good" if r > 0 else "wrong", "question": q, "answer": a,
                           "comment": c, "time": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(t))}
                          for s, r, q, a, c, t in feedback],
+            "review": review if review["stars"] else None,
             "messages_per_day": {day: used for day, used in usage},
             "github": {"connected": bool(github), "name": github[1] if github else ""},  # never the token
         }
 
     def delete_user(self, user_id):
         """Remove the account and everything in this file that belongs to it."""
-        for table in ("dm_resets", "dm_logins", "dm_chats", "dm_feedback", "dm_usage", "dm_github"):
+        for table in ("dm_resets", "dm_logins", "dm_chats", "dm_feedback", "dm_reviews", "dm_usage", "dm_github"):
             self.run(f"DELETE FROM {table} WHERE user_id = ?", user_id)
         self.run("DELETE FROM dm_users WHERE id = ?", user_id)

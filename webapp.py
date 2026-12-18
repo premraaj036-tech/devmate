@@ -118,6 +118,11 @@ class Session(BaseModel):
     session: str = Field(pattern=SESSION)
 
 
+class Review(BaseModel):
+    stars: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=1000)
+
+
 class Feedback(BaseModel):
     session: str = Field(pattern=SESSION)
     rating: str = Field(pattern=r"^(up|down)$")
@@ -864,6 +869,17 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
         return StreamingResponse(stream_reply(timed, content, config(who[0], body.session)),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/review")
+    def save_review(body: Review, who=Depends(user)):
+        limit(("review", who[0]), 6, 3600, "You changed your review many times. Try again in an hour.")
+        words = "".join(c for c in body.comment if c.isprintable() or c == "\n").strip()
+        accounts.save_review(who[0], body.stars, words)
+        return {"ok": True}
+
+    @app.post("/review/mine")
+    def my_review(who=Depends(user)):
+        return accounts.review_of(who[0])
 
     @app.post("/feedback")
     def feedback(body: Feedback, who=Depends(user)):
