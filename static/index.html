@@ -111,6 +111,14 @@
   #vbar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
   #vbar button { min-width: 48px; }
   .box.drop { outline: 2px dashed #9ee9ff; outline-offset: 2px; }
+  .card { margin-top: 10px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(190, 170, 255, .5); font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+  .cardtitle { font-weight: 600; margin-bottom: 4px; }
+  .cardbody { white-space: pre-wrap; margin: 6px 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, .3); }
+  .cardline { opacity: .9; font-size: 13px; }
+  .cardstate { font-size: 13px; opacity: .9; }
+  .cardbuttons { display: flex; gap: 8px; margin-top: 6px; }
+  .cardbuttons button { padding: 8px 14px; font-size: 14px; }
   .made { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .made button { font-size: 13px; padding: 8px 12px; border-radius: 10px; cursor: pointer; color: #fff;
     background: rgba(124, 92, 255, .35); border: 1px solid rgba(190, 170, 255, .6); text-align: left; }
@@ -210,8 +218,13 @@
         <p class="note">Let DevMate read your mail when you ask, for example "What mails came on 15 December?".
           You sign in on Google's own page and allow <b>only</b> reading. DevMate can never send, delete or change a mail.
           Mails you ask about go to Google's Gemini AI to be read. You can disconnect any time.</p>
-        <button id="gmsave" type="button">Connect Gmail</button>
+        <button id="gmsave" type="button">Connect Gmail (read only)</button>
+        <button id="gmsavewrite" type="button">Connect with replies and organizing</button>
+        <p class="note">With "replies and organizing", DevMate can <b>prepare</b> a reply or a clean-up, but nothing is sent or
+          changed until you press <b>Approve</b> under its answer.</p>
       </div>
+      <button id="gmup" type="button" hidden>Allow replies and organizing (asks you every time)</button>
+      <button id="gmdown" type="button" hidden>Go back to read only</button>
       <button id="gmoff" type="button" hidden>Disconnect Gmail</button>
     </div>
     <button id="download" type="button">Download my data (PDF)</button>
@@ -276,11 +289,11 @@ window.thinking = false;
 const panelState = () => document.querySelector("main").classList.toggle("panel", !$("acct").hidden || !$("chats").hidden);
 const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
-function show(role, text, sources = [], pictures = [], files = []) {
+function show(role, text, sources = [], pictures = [], files = [], actions = []) {
   landing(false);
   const box = document.createElement("div");
   box.className = "msg " + role;
-  fill(box, role, text, sources, files);
+  fill(box, role, text, sources, files, actions);
   if (pictures.length) {
     const row = document.createElement("div");
     row.className = "photos";
@@ -295,7 +308,7 @@ function show(role, text, sources = [], pictures = [], files = []) {
   return box;
 }
 // Also used to redraw an answer while it is still arriving.
-function fill(box, role, text, sources = [], files = []) {
+function fill(box, role, text, sources = [], files = [], actions = []) {
   box.replaceChildren();
   box.dataset.text = text;
   // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
@@ -323,6 +336,11 @@ function fill(box, role, text, sources = [], files = []) {
     });
     box.append(list);
   }
+  actions.forEach(a => {  // a reply or clean-up DevMate prepared: nothing happens until you press Approve
+    const card = document.createElement("div");
+    card.className = "card"; card.dataset.id = a.id; box.append(card);
+  });
+  if (actions.length) paintCards(box);
   if (files.length) {  // PDF or slides that DevMate made: buttons to download them
     const list = document.createElement("div");
     list.className = "made";
@@ -334,6 +352,42 @@ function fill(box, role, text, sources = [], files = []) {
     });
     box.append(list);
   }
+}
+const actionInfo = {};  // action id -> what the server says (what will be done, and its state)
+async function loadActions() {
+  try { (await api("/gmail/actions", {})).forEach(a => { actionInfo[a.id] = a; }); } catch (error) { /* shown below */ }
+}
+async function paintCards(box) {
+  const cards = [...box.querySelectorAll(".card")];
+  if (cards.some(c => !actionInfo[c.dataset.id])) await loadActions();
+  cards.forEach(drawCard);
+  $("chat").scrollTop = $("chat").scrollHeight;  // the card made the answer taller; keep its buttons in view
+}
+function drawCard(card) {
+  const a = actionInfo[card.dataset.id];
+  card.replaceChildren();
+  if (!a) { card.textContent = "This action is no longer available."; return; }
+  const add = (tag, text, cls) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; card.append(el); return el; };
+  add("div", a.summary.title, "cardtitle");
+  if (a.kind === "reply") {
+    add("div", "To: " + a.summary.to); add("div", "Subject: " + a.summary.subject); add("div", a.summary.body, "cardbody");
+  } else (a.summary.lines || []).forEach(line => add("div", "\u2022 " + line, "cardline"));
+  const state = add("div", "", "cardstate");
+  if (a.status !== "pending") {
+    state.textContent = { done: a.kind === "reply" ? "\u2714 Sent" : "\u2714 Done", cancelled: "Cancelled", failed: "Could not be done. Ask DevMate again.",
+      expired: "Expired. Ask DevMate again." }[a.status] || a.status;
+    return;
+  }
+  const yes = document.createElement("button"), no = document.createElement("button");
+  yes.type = no.type = "button"; yes.textContent = a.kind === "reply" ? "Send this reply" : "Approve"; no.textContent = "Cancel";
+  const answer = async (path, status) => {
+    yes.disabled = no.disabled = true; state.textContent = "Please wait...";
+    try { await api(path, { id: a.id }); a.status = status; }
+    catch (error) { state.textContent = error.message; if (/no longer waiting/.test(error.message)) { await loadActions(); drawCard(card); } else { yes.disabled = no.disabled = false; } return; }
+    drawCard(card);
+  };
+  yes.onclick = () => answer("/gmail/actions/approve", "done"); no.onclick = () => answer("/gmail/actions/cancel", "cancelled");
+  const row = document.createElement("div"); row.className = "cardbuttons"; row.append(yes, no); card.append(row);
 }
 function sizeText(bytes) { return bytes > 1e6 ? (bytes / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1e3)) + " KB"; }
 // The file is asked for with your login, then saved by the browser.
@@ -519,7 +573,7 @@ async function start() {
   if (back) history.replaceState(null, "", location.pathname);  // Google sent you back; clear the address bar
   if (token) await enter(); else askLogin();
   if (back && token) {
-    const text = { connected: "Gmail is connected. Try: What mails came on today's date? DevMate only reads; it cannot send or change anything.",
+    const text = { connected: "Gmail is connected. Try: What mails came on today's date? DevMate never deletes mail, and sends or changes nothing unless you allowed replies and organizing and press Approve.",
       denied: "Gmail was not connected, because the read permission was not given.",
       expired: "That connection link had expired or was already used. Please try Connect Gmail again.",
       failed: "Gmail could not be connected: Google did not accept the connection. Please try again; if it keeps happening, tell the site owner." }[back[1]];
@@ -533,7 +587,7 @@ async function loadHistory() {
     $("chat").replaceChildren();
     let asked = "";
     messages.forEach(m => {
-      const box = show(m.role, m.text, m.sources, m.pictures || [], m.files || []);
+      const box = show(m.role, m.text, m.sources, m.pictures || [], m.files || [], m.actions || []);
       if (m.photos && !(m.pictures || []).length) {  // an old message whose picture is no longer there
         const tag = document.createElement("div");
         tag.className = "photonote"; tag.textContent = "\u{1F4F7} " + m.photos + (m.photos === 1 ? " photo" : " photos");
@@ -568,7 +622,7 @@ async function streamChat(body, box, signal) {
       const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
       if (event.type === "status" && !answer) box.textContent = event.text + "...";
       if (event.type === "text") fill(box, "ai", answer += event.text);
-      if (event.type === "done") { fill(box, "ai", event.answer, event.sources, event.files || []); finished = true; addRating(box, body.message); }
+      if (event.type === "done") { fill(box, "ai", event.answer, event.sources, event.files || [], event.actions || []); finished = true; addRating(box, body.message); }
       if (atBottom) chat.scrollTop = chat.scrollHeight;  // do not pull back someone reading above
     }
   }
@@ -717,15 +771,20 @@ async function loadAccount() {
     : "Not connected.";
   $("ghconnect").hidden = !!me.github; $("ghoff").hidden = !me.github;
   $("gmbox").hidden = !gmailEnabled;
-  $("gmnow").textContent = me.gmail ? "Connected as " + me.gmail + ". Ask about your mail by date, for example: What mails came on 2026-12-15?"
+  $("gmnow").textContent = me.gmail ? "Connected as " + me.gmail + ". " + (me.gmail_level === "write"
+    ? "DevMate can prepare replies and clean-ups, and does them only after you press Approve."
+    : "Read only. Ask about your mail by date, for example: What mails came on 2026-12-15?")
     : "Not connected.";
   $("gmconnect").hidden = !!me.gmail; $("gmoff").hidden = !me.gmail;
+  $("gmup").hidden = !(me.gmail && me.gmail_level !== "write"); $("gmdown").hidden = !(me.gmail && me.gmail_level === "write");
   mailBar(me.gmail);
 }
-$("gmsave").onclick = async () => {
-  try { const { url } = await api("/gmail/start", {}); location.href = url; }  // Google's own page opens here
+const startGmail = level => async () => {
+  try { const { url } = await api("/gmail/start", { level }); location.href = url; }  // Google's own page opens here
   catch (error) { $("acctnote").textContent = error.message; }
 };
+$("gmsave").onclick = $("gmdown").onclick = startGmail("read");
+$("gmsavewrite").onclick = $("gmup").onclick = startGmail("write");
 $("gmoff").onclick = async () => {
   try { await api("/gmail/disconnect", {}); $("acctnote").textContent = "Gmail disconnected."; loadAccount(); }
   catch (error) { $("acctnote").textContent = error.message; }

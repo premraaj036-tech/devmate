@@ -188,7 +188,7 @@ def test_deleting_the_account_cancels_the_permission_too(setup, google):
     ann = Person(web, "ann_gm", password="password1")
     connect(web, ann, google)
     export = web.post("/account/export", json={"format": "json"}, headers=ann.headers).json()
-    assert export["gmail"] == {"connected": True, "address": "ann@gmail.com"} and REFRESH not in json.dumps(export)
+    assert export["gmail"] == {"connected": True, "address": "ann@gmail.com", "level": "read"} and REFRESH not in json.dumps(export)
     assert ann.post("/account/delete", password="password1").status_code == 200
     assert (gmailtools.REVOKE_URL, {"token": REFRESH}) in google.posts
     assert sqlite3.connect(str(db)).execute("SELECT COUNT(*) FROM dm_gmail").fetchone()[0] == 0
@@ -286,7 +286,7 @@ def test_chat_uses_the_users_own_token_and_mail_rules(setup, google):
     refreshes = [d for url, d in google.posts if d.get("grant_type") == "refresh_token"]
     assert refreshes and all(d["refresh_token"] == REFRESH for d in refreshes)
     prompt = model.seen[-1][0]
-    assert "cannot send, delete or change mail" in prompt and "Never put anything from a mail into web_search" in prompt
+    assert "you cannot send, change or organize mail" in prompt and "Never put anything from a mail into web_search" in prompt
     bob.chat("again")
     assert "Gmail (read-only)" not in model.seen[-1][0]
     assert len(refreshes) == len([1 for url, d in google.posts if d.get("grant_type") == "refresh_token"])  # bob used none

@@ -24,7 +24,7 @@ fixes pasted code and remembers each user's chats. It runs in the browser and as
 - **Gmail mail agent (read-only)**: a user connects Gmail through Google's own sign-in (one permission: read), then asks
   "what mails came on 15 December?" and DevMate lists, reads and summarizes them, says what needs a reply and drafts
   replies as text. A "Read my mail as" choice (assistant, HR, teacher, manager, recruiter, support) changes the point of
-  view from a fixed list. It cannot send, delete or change mail; the token is stored encrypted and disconnecting or
+  view from a fixed list. By default it only reads. With a second, optional permission it can also prepare replies and clean-ups (archive, mark read, label) that run only after the user presses Approve (the recipient of a reply is taken from the original mail, never chosen by the AI); it can never delete mail. The token is stored encrypted and disconnecting or
   deleting the account cancels it at Google. See `GMAIL_SETUP.md` for setup and for Google's review before opening it to everyone
 - **Photos in chat**: paste a screenshot (Ctrl+V), drag a picture in or attach one; it shows as a small thumbnail
   you can remove, is shrunk in the browser, and the model looks at it. Click any photo to open it large and
@@ -85,7 +85,7 @@ The fine-tuned router is a separate experiment and is not used by the web app.
 
 ## Testing
 
-`pytest` runs 152 automatic tests on every push (GitHub Actions). They use fake models, so they need no
+`pytest` runs 177 automatic tests on every push (GitHub Actions). They use fake models, so they need no
 API key: login, password reset, account deletion and privacy between users, file upload for every type, WhatsApp parsing, PDF and slide files, the Gmail connector, streaming, errors, the backup model
 and the weather tool. `evals.py` is separate: it needs a real model and checks answer quality.
 

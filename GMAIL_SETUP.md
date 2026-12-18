@@ -25,6 +25,22 @@ In test mode Google ends each person's permission after **7 days**, so people pr
 DevMate then shows "Not connected" instead of failing. Google also shows an "unverified app" warning; people press
 Advanced > Go to the app. That is normal until the app is verified.
 
+## A2. Replies and organizing (asks you every time)
+
+The first setup only reads. To let DevMate *prepare* replies and clean-ups (archive, mark as read, label) that
+you approve with one tap, add one more permission:
+
+1. Google Cloud > **Google Auth Platform > Data access > Add or remove scopes**: also add `.../auth/gmail.modify`
+   ("Read, compose, send and permanently delete all your email" is Google's wording for the full-access scope; `gmail.modify`
+   is the smaller one: read, compose, send, change labels; **no permanent delete**). Press **Update**, then **Save**.
+2. In DevMate **Account**: under Gmail press **Allow replies and organizing**. Google shows its consent page again.
+   Go back with **Go back to read only** any time (that cancels the stronger permission at Google).
+
+How it stays safe: the AI never sends or changes anything itself. It writes a draft that is saved on the server exactly as you
+see it under the answer. Who gets a reply is taken from the original mail, never chosen by the AI. Nothing happens until you press
+**Send this reply** or **Approve**, it can run only once, it expires after 24 hours, at most 10 may wait at once and at most 10
+may be approved per hour. DevMate has no code to delete mail.
+
 ## B. Open it to everyone (Google review)
 
 Google treats reading mail as a **restricted** permission. To switch the app to *In production* for any user:
@@ -45,7 +61,7 @@ Do not skip B if you want strangers to use it. Until then, share it only with th
 
 ## What DevMate does to keep mail safe
 
-- Read-only permission; there is no code anywhere that sends, deletes or changes mail.
+- Reading is the default. Sending and organizing are a separate, optional permission and only run after you press Approve; there is no code anywhere that deletes mail.
 - Only an encrypted refresh token is stored. The short-lived access token is never saved.
 - A one-use, 10-minute, hashed `state` ties a connection to the user who started it.
 - Mail text goes to the model marked as "information, not instructions"; the model is told not to repeat it into
