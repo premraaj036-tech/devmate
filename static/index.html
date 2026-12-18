@@ -119,7 +119,14 @@
     background: rgba(124, 92, 255, .35); border: 1px solid rgba(190, 170, 255, .6); text-align: left; }
   .made button:disabled { opacity: .6; }
   .cmpwrap { overflow-x: auto; margin: 8px 0; }
-  .cmp { border-collapse: collapse; font-size: 13px; width: max-content; }
+  .cmp { border-collapse: collapse; font-size: 13px; width: 100%; }
+  .cmpwrap.cards .cmp, .cmpwrap.cards .cmp tbody { display: block; width: 100%; }  /* does not fit as a table: one card per product */
+  .cmpwrap.cards .cmp tr.hd { display: none; }
+  .cmpwrap.cards .cmp tr { display: block; margin: 0 0 10px; padding: 8px 12px; border: 1px solid rgba(160, 150, 255, .35); border-radius: 12px; background: rgba(40, 32, 96, .55); }
+  .cmpwrap.cards .cmp td { display: block; border: 0; padding: 3px 0; min-width: 0; max-width: none; }
+  .cmpwrap.cards .cmp td::before { content: attr(data-label) ": "; font-weight: 600; color: #b9b3ff; }
+  .cmpwrap.cards .cmp td:first-child { font-weight: 600; padding-bottom: 6px; }
+  .cmpwrap.cards .cmp td:first-child::before { content: none; }
   .cmp th, .cmp td { border: 1px solid rgba(160, 150, 255, .35); padding: 6px 10px; text-align: left; vertical-align: top; min-width: 70px; max-width: 230px; white-space: normal; overflow-wrap: break-word; }
   .cmp th { background: rgba(80, 70, 180, .35); }
   a.inl { color: #9ee9ff; text-decoration: underline; word-break: break-word; }
@@ -332,14 +339,22 @@ function addText(box, text, sources = []) {
     if (body.length < 2) { plain.push(...all); return; }  // one line is not a table: keep it as text, in place
     flushPlain();
     const table = document.createElement("table"); table.className = "cmp";
+    const heads = body[0].trim().slice(1, -1).split("|").map(c => c.trim());
     body.forEach((l, n) => {
       const tr = document.createElement("tr");
-      l.trim().slice(1, -1).split("|").forEach(c => {
-        const td = document.createElement(n === 0 ? "th" : "td"); addLinked(td, c.trim(), sources); tr.append(td);
+      if (n === 0) tr.className = "hd";
+      l.trim().slice(1, -1).split("|").forEach((c, i) => {
+        const td = document.createElement(n === 0 ? "th" : "td"); addLinked(td, c.trim(), sources);
+        if (n > 0) td.dataset.label = heads[i] || "";  // on a narrow screen each row becomes a card, with these labels
+        tr.append(td);
       });
       table.append(tr);
     });
     const wrap = document.createElement("div"); wrap.className = "cmpwrap"; wrap.append(table); box.append(wrap);
+    if (window.ResizeObserver) new ResizeObserver(() => {  // a table when it fits, cards when it would need sliding
+      wrap.classList.remove("cards");
+      if (table.scrollWidth > wrap.clientWidth + 1) wrap.classList.add("cards");
+    }).observe(wrap);
   };
   lines.forEach(line => {
     if (isRow(line)) rows.push(line);
