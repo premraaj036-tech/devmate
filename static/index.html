@@ -119,8 +119,8 @@
     background: rgba(124, 92, 255, .35); border: 1px solid rgba(190, 170, 255, .6); text-align: left; }
   .made button:disabled { opacity: .6; }
   .cmpwrap { overflow-x: auto; margin: 8px 0; }
-  .cmp { border-collapse: collapse; font-size: 13px; }
-  .cmp th, .cmp td { border: 1px solid rgba(160, 150, 255, .35); padding: 6px 10px; text-align: left; vertical-align: top; }
+  .cmp { border-collapse: collapse; font-size: 13px; width: max-content; }
+  .cmp th, .cmp td { border: 1px solid rgba(160, 150, 255, .35); padding: 6px 10px; text-align: left; vertical-align: top; min-width: 70px; max-width: 230px; white-space: normal; overflow-wrap: break-word; }
   .cmp th { background: rgba(80, 70, 180, .35); }
   a.inl { color: #9ee9ff; text-decoration: underline; word-break: break-word; }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -335,7 +335,7 @@ function addText(box, text, sources = []) {
     body.forEach((l, n) => {
       const tr = document.createElement("tr");
       l.trim().slice(1, -1).split("|").forEach(c => {
-        const td = document.createElement(n === 0 ? "th" : "td"); td.textContent = c.trim(); tr.append(td);
+        const td = document.createElement(n === 0 ? "th" : "td"); addLinked(td, c.trim(), sources); tr.append(td);
       });
       table.append(tr);
     });
