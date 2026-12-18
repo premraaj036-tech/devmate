@@ -77,6 +77,13 @@
   main.landing.panel { justify-content: flex-start; }  /* a panel is open: do not centre, or it slides under the header */
   main.landing.panel header { position: static; }
   main.landing.panel #hero { display: none; }
+  /* thin scrollbars in the page's own colours instead of the browser's white ones */
+  * { scrollbar-width: thin; scrollbar-color: rgba(160, 150, 255, .45) transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(160, 150, 255, .45); border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(190, 180, 255, .7); }
+  ::-webkit-scrollbar-button { display: none; }
   main.landing #chat { display: none; }
   main.landing #hero { display: block; margin-bottom: 14px; }
   @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
