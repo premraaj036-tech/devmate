@@ -334,7 +334,7 @@ function fill(box, role, text, sources = [], files = [], actions = []) {
   box.dataset.text = text;
   // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
   text.split("```").forEach((part, i) => {
-    if (i % 2 === 0) { if (part.trim()) addText(box, part.trim()); return; }
+    if (i % 2 === 0) { if (part.trim()) addText(box, part.replace(/\*\*/g, "").trim()); return; }
     const code = part.replace(/^[\w+-]*\n/, "");
     const pre = document.createElement("pre");
     pre.textContent = code;

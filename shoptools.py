@@ -59,6 +59,12 @@ def video_id(link):
     return found if VIDEO_ID.match(found or "") else None
 
 
+def store_of(url):
+    """A short store name from a link, for example 'myntra.com'."""
+    host = (urlparse(url).hostname or "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
 def tavily_search(query, domains=None, count=6):
     """Live search through Tavily. Returns a list of {title, url, content}."""
     body = {"query": query[:300], "max_results": count}
@@ -99,9 +105,16 @@ def shop_tools(search=tavily_search, watch=gemini_watch, allow=lambda: None, all
             if urlparse(r["url"]).scheme == "https" and (
                     not domains or any(host == d or host.endswith("." + d) for d in domains)):
                 good.append(r)
-        text = "\n\n".join(f"{r['title']}\n{r['url']}\n{' '.join(r['content'].split())[:700]}" for r in good[:6])
-        return (f"Searched on {date.today()}. {NOTE}\n\n{text}" if good else "No results found."), \
-            [{"title": r["title"] or r["url"], "url": r["url"]} for r in good[:5]]
+        seen, unique = set(), []
+        for r in good:  # the same page or the same title twice is noise
+            key = (r["url"].split("#")[0].rstrip("/"), r["title"].strip().lower())
+            if key[0] not in {k[0] for k in seen} and key[1] not in {k[1] for k in seen}:
+                seen.add(key)
+                unique.append(r)
+        text = "\n\n".join(f"Result {n}: {r['title']}\nStore: {store_of(r['url'])}\n{r['url']}\n"
+                            f"{' '.join(r['content'].split())[:700]}" for n, r in enumerate(unique[:6], 1))
+        return (f"Searched on {date.today()}. {NOTE}\n\n{text}" if unique else "No results found."), \
+            [{"title": f"{store_of(r['url'])}: {r['title'] or r['url']}"[:90], "url": r["url"]} for r in unique[:5]]
 
     def run(query, domains=None):
         try:
