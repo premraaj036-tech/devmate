@@ -114,7 +114,7 @@ def shop_tools(search=tavily_search, watch=gemini_watch, allow=lambda: None, all
         text = "\n\n".join(f"Result {n}: {r['title']}\nStore: {store_of(r['url'])}\n{r['url']}\n"
                             f"{' '.join(r['content'].split())[:700]}" for n, r in enumerate(unique[:6], 1))
         return (f"Searched on {date.today()}. {NOTE}\n\n{text}" if unique else "No results found."), \
-            [{"title": f"{store_of(r['url'])}: {r['title'] or r['url']}"[:90], "url": r["url"]} for r in unique[:5]]
+            [{"title": f"{store_of(r['url'])}: {r['title'] or r['url']}"[:90], "url": r["url"]} for r in unique[:6]]
 
     def run(query, domains=None):
         try:

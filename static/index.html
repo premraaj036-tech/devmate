@@ -122,6 +122,7 @@
   .cmp { border-collapse: collapse; font-size: 13px; }
   .cmp th, .cmp td { border: 1px solid rgba(160, 150, 255, .35); padding: 6px 10px; text-align: left; vertical-align: top; }
   .cmp th { background: rgba(80, 70, 180, .35); }
+  a.inl { color: #9ee9ff; text-decoration: underline; word-break: break-word; }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sources a { color: #9ee9ff; font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
         padding: 5px 9px; text-decoration: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -301,11 +302,30 @@ function show(role, text, sources = [], pictures = [], files = [], actions = [])
   return box;
 }
 // Lines written like | a | b | become a real table (used for product comparisons). Everything is set with textContent.
-function addText(box, text) {
+// A link in an answer becomes clickable only if it is one of the answer's own sources (found by a search),
+// so a made-up or injected address stays plain text.
+function addLinked(box, text, sources) {
+  const ok = new Set(sources.map(s => s.url));
+  const re = /\[([^\]\n]{1,150})\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s)<>"']+/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    const url = (m[2] || m[0]).replace(/[.,;:!?]+$/, "");
+    if (!ok.has(url)) continue;  // not a source: leave it exactly as written
+    if (m.index > last) box.append(text.slice(last, m.index));
+    const a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "inl";
+    a.textContent = m[1] || url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40);
+    box.append(a);
+    last = m.index + m[0].length - (m[2] ? 0 : m[0].length - url.length);  // a full stop after a bare link is text
+    re.lastIndex = last;
+  }
+  if (last < text.length) box.append(text.slice(last));
+}
+function addText(box, text, sources = []) {
   const isRow = line => /^\|.+\|$/.test(line.trim());
   const lines = text.split("\n");
   let plain = [], rows = [];
-  const flushPlain = () => { if (plain.join("\n").trim()) box.append(plain.join("\n").trim()); plain = []; };
+  const flushPlain = () => { const t = plain.join("\n").trim(); if (t) { const s = document.createElement("span"); addLinked(s, t, sources); box.append(...s.childNodes); } plain = []; };
   const flushRows = () => {
     const all = rows, body = rows.filter(l => !/^\|[\s:|-]+\|$/.test(l.trim()));
     rows = [];
@@ -334,7 +354,7 @@ function fill(box, role, text, sources = [], files = [], actions = []) {
   box.dataset.text = text;
   // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
   text.split("```").forEach((part, i) => {
-    if (i % 2 === 0) { if (part.trim()) addText(box, part.replace(/\*\*/g, "").trim()); return; }
+    if (i % 2 === 0) { if (part.trim()) addText(box, part.replace(/\*\*/g, "").trim(), sources); return; }
     const code = part.replace(/^[\w+-]*\n/, "");
     const pre = document.createElement("pre");
     pre.textContent = code;
