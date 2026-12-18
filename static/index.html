@@ -118,6 +118,10 @@
   .made button { font-size: 13px; padding: 8px 12px; border-radius: 10px; cursor: pointer; color: #fff;
     background: rgba(124, 92, 255, .35); border: 1px solid rgba(190, 170, 255, .6); text-align: left; }
   .made button:disabled { opacity: .6; }
+  .cmpwrap { overflow-x: auto; margin: 8px 0; }
+  .cmp { border-collapse: collapse; font-size: 13px; }
+  .cmp th, .cmp td { border: 1px solid rgba(160, 150, 255, .35); padding: 6px 10px; text-align: left; vertical-align: top; }
+  .cmp th { background: rgba(80, 70, 180, .35); }
   .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .sources a { color: #9ee9ff; font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
         padding: 5px 9px; text-decoration: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -296,13 +300,41 @@ function show(role, text, sources = [], pictures = [], files = [], actions = [])
   $("chat").scrollTop = $("chat").scrollHeight;
   return box;
 }
+// Lines written like | a | b | become a real table (used for product comparisons). Everything is set with textContent.
+function addText(box, text) {
+  const isRow = line => /^\|.+\|$/.test(line.trim());
+  const lines = text.split("\n");
+  let plain = [], rows = [];
+  const flushPlain = () => { if (plain.join("\n").trim()) box.append(plain.join("\n").trim()); plain = []; };
+  const flushRows = () => {
+    const all = rows, body = rows.filter(l => !/^\|[\s:|-]+\|$/.test(l.trim()));
+    rows = [];
+    if (body.length < 2) { plain.push(...all); return; }  // one line is not a table: keep it as text, in place
+    flushPlain();
+    const table = document.createElement("table"); table.className = "cmp";
+    body.forEach((l, n) => {
+      const tr = document.createElement("tr");
+      l.trim().slice(1, -1).split("|").forEach(c => {
+        const td = document.createElement(n === 0 ? "th" : "td"); td.textContent = c.trim(); tr.append(td);
+      });
+      table.append(tr);
+    });
+    const wrap = document.createElement("div"); wrap.className = "cmpwrap"; wrap.append(table); box.append(wrap);
+  };
+  lines.forEach(line => {
+    if (isRow(line)) rows.push(line);
+    else { if (rows.length) flushRows(); plain.push(line); }
+  });
+  if (rows.length) flushRows();
+  flushPlain();
+}
 // Also used to redraw an answer while it is still arriving.
 function fill(box, role, text, sources = [], files = [], actions = []) {
   box.replaceChildren();
   box.dataset.text = text;
   // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
   text.split("```").forEach((part, i) => {
-    if (i % 2 === 0) { if (part.trim()) box.append(part.trim()); return; }
+    if (i % 2 === 0) { if (part.trim()) addText(box, part.trim()); return; }
     const code = part.replace(/^[\w+-]*\n/, "");
     const pre = document.createElement("pre");
     pre.textContent = code;
