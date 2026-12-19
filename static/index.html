@@ -63,6 +63,11 @@
   #stars { display: flex; gap: 6px; }
   #stars button { font-size: 26px; line-height: 1; padding: 2px 6px; background: none; box-shadow: none; color: #5b5690; }
   #stars button.on { color: #ffd166; }
+  #stars button { font-size: 32px; cursor: pointer; transition: transform .1s; }
+  #stars:hover button { color: #ffd166; } #stars button:hover ~ button { color: #5b5690 !important; } #stars button:hover { transform: scale(1.15); }
+  #stars.need { animation: shake .4s; } #stars.need button:not(.on) { color: #ff9d6b; }
+  #fbnote.warn { color: #ffb38a; font-weight: 600; font-size: 14px; }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
   #fb textarea { width: 100%; resize: vertical; }
   .danger { background: linear-gradient(135deg, #ff5c7a, #c2185b); box-shadow: 0 4px 0 #6b1030; }
   .link { background: none; box-shadow: none; color: var(--link); padding: 4px; }
@@ -1102,7 +1107,7 @@ for (let n = 1; n <= 5; n++) {
   const b = document.createElement("button");
   b.type = "button"; b.textContent = "\u2605"; b.setAttribute("role", "radio");
   b.setAttribute("aria-label", n + (n === 1 ? " star" : " stars"));
-  b.onclick = () => { myStars = n; paintStars(); };
+  b.onclick = () => { myStars = n; paintStars(); $("stars").classList.remove("need"); if ($("fbnote").classList.contains("warn")) { $("fbnote").classList.remove("warn"); $("fbnote").textContent = ""; } };
   $("stars").append(b);
 }
 $("fbopen").onclick = async () => {
@@ -1118,7 +1123,11 @@ $("fbopen").onclick = async () => {
   } catch (error) { $("fbnote").textContent = error.message; }
 };
 $("fbsend").onclick = async () => {
-  if (!myStars) { $("fbnote").textContent = "Tap a star from 1 to 5 first."; return; }
+  if (!myStars) {  // make it obvious: shake the stars and say it in plain, bright words
+    $("fbnote").classList.add("warn"); $("fbnote").textContent = "\u2605 Please tap a star (1 to 5) above, then press Send.";
+    $("stars").classList.remove("need"); void $("stars").offsetWidth; $("stars").classList.add("need"); return;
+  }
+  $("fbnote").classList.remove("warn");
   $("fbsend").disabled = true;
   try {
     await api("/review", { stars: myStars, comment: $("fbtext").value });
