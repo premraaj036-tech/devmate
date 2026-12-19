@@ -945,46 +945,59 @@ $("form").onsubmit = async event => {
 // + Attach, on every website, because a browser never lets a page open your files by itself.
 function wantTheme(word) { return Object.keys(THEMES).find(k => k === word || THEMES[k].name.toLowerCase() === word); }
 function wantLang(word) {
+  if (word.length < 3) return null;  // "in", "to" and the like must never guess a language
   const opts = [...document.querySelectorAll("#langpick option")];
-  return opts.find(o => o.value === word)
-      || opts.find(o => o.value.startsWith(word) || o.textContent.toLowerCase().includes(word));
+  return opts.find(o => o.value === word) || opts.find(o => word.length >= 4 && o.value.startsWith(word));
 }
 function setLang(opt) { $("langpick").value = opt.value; $("langpick").dispatchEvent(new Event("change")); }
 function setFx(name) { $("fxpick").value = name; $("fxpick").dispatchEvent(new Event("change")); }
 const PANEL_WORDS = { settings: "acct", account: "acct", feedback: "fb", help: "help", setting: "acct" };
 // Returns true when `said` matched a command and was carried out; false means "treat it as a normal question".
 function voiceCommand(said) {
-  const text = said.trim().toLowerCase().replace(/[.!?]+$/, "");
-  let m;
-  if (/^(please )?(open|show)( the| my)? settings$/.test(text)) { openPanel("settings"); return true; }
-  if (/^(please )?(open|show)( the| my)? (account|profile)$/.test(text)) { openPanel("acct"); return true; }
-  if ((m = text.match(/^(?:please )?(?:open|show)(?: the| my)? (help|feedback)$/))) { openPanel(m[1] === "feedback" ? "fb" : "help"); return true; }
-  if (/^(close|hide)( this| the)?( panel| settings| window)?$/.test(text) || /band (kar|kro)/.test(text)) {
-    if (!$("viewer").hidden) closeViewer(); else { hideOthers(""); panelState(); }
-    return true;
+  // Token matching, not an exact sentence: speech-to-text often mishears or inserts stray words
+  // (especially around Hindi), so a command is found by which important words appear, in any order,
+  // with anything else around them, rather than needing the exact phrase.
+  const words = said.trim().toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const has = w => words.includes(w);
+  const any = (...ws) => ws.some(has);
+  const all = (...ws) => ws.every(has);
+
+  if (any("close", "hide") && !any("snow", "rain", "leaves", "petals", "glow")) {  // "close" alone, not "close the snow"
+    if (!$("viewer").hidden) { closeViewer(); return true; }
+    if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
   }
-  if (/^(start|open)?\s*(a )?new chat$/.test(text) || /nay[ai] chat/.test(text)) { $("new").click(); return true; }
-  if (/^log\s?out$|^sign\s?out$/.test(text)) { $("logout").click(); return true; }
-  if ((m = text.match(/^(?:change (?:the )?(?:colou?r|theme) to |(?:colou?r|theme) )?(purple|ocean|forest|sunset)(?: theme| colou?r)?$/))) {
-    const key = wantTheme(m[1]);
-    if (key) { openPanel("settings"); document.querySelector(`#themes [data-theme="${key}"]`).click(); return true; }
+  if (has("band") && !any("snow", "rain", "leaves", "petals", "glow", "season", "effect")) {
+    if (!$("viewer").hidden) { closeViewer(); return true; }
+    if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
   }
-  if (/^(make the text|text) large(r)?$|^increase( the)? text( size)?$/.test(text)) {
+  if (any("open", "show") && has("settings")) { openPanel("settings"); return true; }
+  if (any("open", "show") && any("account", "profile")) { openPanel("acct"); return true; }
+  if (any("open", "show") && has("feedback")) { openPanel("fb"); return true; }
+  if (any("open", "show") && has("help")) { openPanel("help"); return true; }
+  if (has("chat") && any("new", "naya", "nayi", "nai")) { $("new").click(); return true; }
+  if ((has("log") && has("out")) || (has("sign") && has("out")) || has("logout")) { $("logout").click(); return true; }
+  const theme = ["purple", "ocean", "forest", "sunset"].find(has);
+  if (theme && any("theme", "color", "colour", "change", "set", "switch")) {
+    openPanel("settings"); document.querySelector(`#themes [data-theme="${theme}"]`).click(); return true;
+  }
+  if (has("text") && any("large", "bigger", "big")) {
     openPanel("settings"); document.querySelector('#sizes [data-size="large"]').click(); return true;
   }
-  if (/^(make the text|text) (normal|smaller)$|^normal text( size)?$|^decrease( the)? text( size)?$/.test(text)) {
+  if (has("text") && any("normal", "smaller", "small")) {
     openPanel("settings"); document.querySelector('#sizes [data-size="normal"]').click(); return true;
   }
-  if ((m = text.match(/^(?:reply|talk|answer)(?: to me)? in (\w+)$|^(\w+) mein (?:jawab|baat)/))) {
-    const opt = wantLang((m[1] || m[2] || "").toLowerCase());
+  if (any("reply", "language", "jawab", "bolo") && !any("open", "show")) {
+    const skip = new Set(["reply", "in", "to", "me", "language", "jawab", "bolo", "mein", "baat", "talk", "answer", "please", "the", "my", "do", "kar"]);
+    const opt = words.filter(w => !skip.has(w)).map(wantLang).find(Boolean);
     if (opt) { openPanel("settings"); setLang(opt); return true; }
   }
-  if (/^stop (the )?(snow|rain|leaves|petals|glow|season|effect)$/.test(text)) {
+  const effect = ["snow", "rain", "leaves", "petals", "glow"].find(has);
+  if (any("stop", "band") && (effect || any("season", "effect"))) {
     if (!fxOff()) fxToggle();
     return true;
   }
-  if ((m = text.match(/^(?:start|turn on) (?:the )?(snow|rain|leaves|petals|glow)$/))) { setFx(m[1]); return true; }
-  if (/^(start|turn on)( the)? (season|effect|automatic)( effect)?$/.test(text)) { setFx("auto"); return true; }
+  if (any("start", "on", "chalu") && effect) { setFx(effect); return true; }
+  if (any("start", "on", "chalu") && any("season", "effect", "automatic")) { setFx("auto"); return true; }
   return false;
 }
 // Voice typing, only in browsers that have it.
