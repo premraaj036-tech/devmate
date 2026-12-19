@@ -22,7 +22,7 @@ def app_client(make_app):
 def test_config(app_client):
     assert app_client.get("/config").json() == {"google_client_id": "cid", "invite_required": True,
                                                    "reset_enabled": False, "github_enabled": False,
-                                                   "gmail_enabled": False}
+                                                   "gmail_enabled": False, "contact": ""}
 
 
 def test_every_private_endpoint_needs_login(app_client):

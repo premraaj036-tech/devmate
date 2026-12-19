@@ -108,6 +108,7 @@ class Chat(BaseModel):
     now: str = Field(default="", max_length=120)  # the visitor's local time
     tz: int = Field(default=0, ge=-840, le=840)    # minutes east of UTC; turns "15 December" into the right 24 hours
     role: str = Field(default="assistant", max_length=12)  # how to read mail; unknown words mean "assistant"
+    lang: str = Field(default="auto", max_length=10)  # reply language chosen in Settings; unknown words mean "auto"
 
 
 class GmailStart(BaseModel):
@@ -220,6 +221,12 @@ def clean_email(text):
     return text
 
 
+# The reply language a user can choose in Settings. Fixed texts: the page only sends the short name.
+LANGS = {
+    "english": "Reply in English.",
+    "hindi": "Reply in Hindi, written in Devanagari script.",
+    "hinglish": "Reply in Hinglish: Hindi written in English letters.",
+}
 # How DevMate looks at mail for each role. Fixed texts: the page only sends the short name.
 ROLES = {
     "assistant": "Act as a careful personal mail assistant: summarize, say which mails need a reply or action, and group the rest.",
@@ -466,7 +473,7 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
     def settings():
         return {"google_client_id": google_client_id, "invite_required": bool(access_code),
                 "reset_enabled": mailer is not None, "github_enabled": vault is not None,
-                "gmail_enabled": gmail_on}
+                "gmail_enabled": gmail_on, "contact": contact}
 
     @app.post("/signup")
     def signup(body: Signup):
@@ -855,6 +862,8 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
                        " search_docs (for one detail) first, then answer from the result. The names are only labels.")
         mine = (tools + [search_tool(docs, who[0]), read_chat_tool(docs, who[0])] + maker_tools(made, who[0])
                 + github_for(who[0]) + gmail_for(who[0], body.tz) + shop_for(who[0]))  # this user's files, GitHub and Gmail only
+        if body.lang in LANGS:  # a choice in Settings beats the "same language as the message" rule
+            prompt += "\nThe user chose a reply language in Settings. It overrides the rule about the language of their message. " + LANGS[body.lang]
         if any(t.name == "youtube_notes" for t in mine):
             prompt += SHOP_RULES
         if any(t.name == "gmail_search" for t in mine):
