@@ -100,6 +100,10 @@
   main.landing #hero { display: block; margin-bottom: 14px; }
 
   #userchip, #usermenu, #chatsearch { display: none; }
+  /* a small close button in the corner of every panel; it stays in view while the panel scrolls */
+  .x { position: sticky; top: 0; align-self: flex-end; flex: none; width: 30px; height: 30px; margin: 0 0 -38px; padding: 0; z-index: 3;
+        border-radius: 50%; font-size: 14px; line-height: 1; color: #dde; background: rgba(var(--rgb1), .35); box-shadow: none; border: 1px solid rgba(var(--rgb), .4); }
+  .x:hover { background: rgba(var(--rgb1), .7); color: #fff; }
   #settings, #help { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; padding: 14px;
         border-radius: 16px; border: 1px solid rgba(var(--rgb), .35); background: rgba(13, 10, 36, .92); font-size: 14px; }
   #settings h3, #help h3 { font-size: 15px; }
@@ -328,6 +332,7 @@
  </aside>
  <div id="work">
   <section id="acct" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
     <h3>Your account</h3>
     <div id="emailbox" hidden>
       <p id="emailnow" class="note"></p>
@@ -375,6 +380,7 @@
     <p id="acctnote" class="note" role="status"></p>
   </section>
   <section id="settings" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
     <h3>Settings</h3>
     <p class="note">Colour theme</p>
     <div id="themes" role="radiogroup" aria-label="Colour theme"></div>
@@ -396,6 +402,7 @@
     <button type="button" id="settingsdone">Done</button>
   </section>
   <section id="help" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
     <h3>Help</h3>
     <ul class="helplist">
       <li><b>Ask anything</b>: study, code, writing, maths, travel. Paste code or a photo into the box.</li>
@@ -410,6 +417,7 @@
     <p class="note">Do not put passwords or private details in an email or a review.</p>
   </section>
   <section id="fb" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
     <h3>How is DevMate for you?</h3>
     <div id="stars" role="radiogroup" aria-label="Your score from 1 to 5"></div>
     <textarea id="fbtext" rows="4" maxlength="1000" placeholder="What do you like? What should be better? What new thing do you want? (optional)"></textarea>
@@ -1295,6 +1303,10 @@ function flashSaved() {
   clearTimeout(savedTimer); savedTimer = setTimeout(() => { $("savednote").textContent = "Every change is saved by itself."; }, 3000);
 }
 $("settingsdone").onclick = () => { hideOthers(""); panelState(); };
+document.querySelectorAll("#acct .x, #fb .x, #settings .x, #help .x").forEach(b => b.onclick = () => { hideOthers(""); panelState(); });
+addEventListener("keydown", e => {  // Escape closes an open panel too (the menu and the photo viewer handle their own Escape)
+  if (e.key === "Escape" && $("usermenu").hidden && PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); }
+});
 $("settingsopen").onclick = () => openPanel("settings");
 $("helpopen").onclick = () => openPanel("help");
 fxApply();
