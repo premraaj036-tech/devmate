@@ -105,11 +105,23 @@
   .seg { display: flex; gap: 8px; }
   .seg button { background: rgba(var(--rgb), .2); box-shadow: none; border: 1px solid rgba(var(--rgb), .4); }
   .seg button[aria-checked="true"] { background: linear-gradient(135deg, var(--c1), var(--c2)); border-color: #fff; }
-  #langpick { font: inherit; color: #eef; background: rgba(12, 10, 32, .88); border: 1px solid rgba(var(--rgb), .4); border-radius: 12px; padding: 10px; }
+  #langpick, #fxpick { font: inherit; color: #eef; background: rgba(12, 10, 32, .88); border: 1px solid rgba(var(--rgb), .4); border-radius: 12px; padding: 10px; }
   .helplist { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
   .btnlink { display: inline-flex; align-self: flex-start; color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); border-radius: 12px; padding: 10px 16px; text-decoration: none; box-shadow: 0 4px 0 var(--c3); }
+  #season { z-index: 5; pointer-events: none; }
+  #seasonicon { display: inline-block; margin-left: 8px; font-size: 18px; vertical-align: 3px; text-shadow: none; letter-spacing: 0; }
+  #seasonicon svg { width: 22px; height: 26px; display: block; }
+  #seasonicon .tw { animation: twinkle 1.6s ease-in-out infinite; }
+  #seasonicon .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonicon .tw:nth-of-type(3) { animation-delay: -1s; }
+  @keyframes twinkle { 50% { opacity: .25; } }
+  #seasonpill { position: fixed; z-index: 6; top: 10px; right: 16px; padding: 4px 12px; font-size: 12px; border-radius: 999px; box-shadow: none;
+        background: rgba(13, 10, 36, .75); border: 1px solid rgba(var(--rgb), .4); color: #eef; display: none; }
+  #seasonpill:hover { background: rgba(var(--rgb1), .35); }
+  #savednote.saved { color: var(--link); min-height: 1.4em; }
   /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
   @media (min-width: 900px) {
+    #seasonpill:not([hidden]) { display: inline-flex; }
+    #whobar #seasonlink { display: none; }
     main { max-width: none; margin: 0; flex-direction: row; gap: 0; padding: 0; perspective: none; }
     #side { position: relative; display: flex; flex-direction: column; flex: none; width: 280px; height: 100%; padding: 16px 12px 12px; gap: 8px;
             background: rgba(7, 5, 22, .8); border-right: 1px solid rgba(var(--rgb), .18); overflow: hidden; }
@@ -217,7 +229,7 @@
   @keyframes spin { to { --angle: 360deg; } }
   @keyframes shine { to { background-position: -300% 0; } }
   @keyframes float { 50% { transform: translateY(-6px); } }
-  @media (prefers-reduced-motion: reduce) { #hero h2, .box { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #hero h2, .box, #seasonicon .tw { animation: none; } }
   .note { font-size: 12px; opacity: .7; text-align: center; }
   @media (max-width: 480px) {
     h1 { font-size: 21px; }
@@ -272,13 +284,18 @@
     <button id="zin" type="button" aria-label="Zoom in">+</button>
     <button id="vclose" type="button">Close</button></div>
 </div>
+<canvas id="season" aria-hidden="true" hidden></canvas>
+<button id="seasonpill" type="button" hidden></button>
 <main hidden>
  <aside id="side">
-  <header><h1>DevMate</h1><div class="row">
+  <header><h1>DevMate<span id="seasonicon" aria-hidden="true"></span></h1><div class="row">
     <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
     <button id="logout" type="button">Log out</button></div></header>
   <div id="whobar"><span id="who"></span><button id="account" type="button" class="link">Account</button>
     <button id="fbopen" type="button" class="link">Feedback</button>
+    <button id="settingsopen" type="button" class="link">Settings</button>
+    <button id="helpopen" type="button" class="link">Help</button>
+    <button id="seasonlink" type="button" class="link" hidden></button>
     <a href="/privacy" target="_blank" rel="noopener">Privacy</a></div>
   <input id="chatsearch" type="search" placeholder="Search chats" aria-label="Search your chats" autocomplete="off" maxlength="60">
   <div id="chats" hidden></div>
@@ -356,7 +373,14 @@
     <select id="langpick" aria-label="Reply language">
       <option value="auto">Same language as my message</option><option value="english">English</option>
       <option value="hinglish">Hinglish (Hindi in English letters)</option><option value="hindi">Hindi (Devanagari)</option></select>
-    <p class="note">Saved on this device. DevMate's buttons and menus stay in English.</p>
+    <p class="note">Seasonal effect (snow, rain, leaves and so on follow the time of year)</p>
+    <select id="fxpick" aria-label="Seasonal effect">
+      <option value="auto">Automatic, by season</option><option value="snow">Snow</option><option value="rain">Rain</option>
+      <option value="leaves">Leaves</option><option value="petals">Petals</option><option value="glow">Sun glow</option>
+      <option value="off">Off</option></select>
+    <p class="note">DevMate's buttons and menus stay in English. Your choices are kept on this device only.</p>
+    <p id="savednote" class="note saved" role="status">Every change is saved by itself.</p>
+    <button type="button" id="settingsdone">Done</button>
   </section>
   <section id="help" hidden>
     <h3>Help</h3>
@@ -1123,12 +1147,12 @@ Object.entries(THEMES).forEach(([key, t]) => {
   const b = document.createElement("button");
   b.type = "button"; b.dataset.theme = key; b.setAttribute("role", "radio"); b.setAttribute("aria-label", t.name + " theme"); b.title = t.name;
   b.style.background = `linear-gradient(135deg, ${t.c1}, ${t.c2})`;
-  b.onclick = () => { setPref("theme", key); applyTheme(key); };
+  b.onclick = () => { setPref("theme", key); applyTheme(key); flashSaved(); };
   $("themes").append(b);
 });
-document.querySelectorAll("#sizes button").forEach(b => b.onclick = () => { setPref("size", b.dataset.size); applySize(b.dataset.size); });
+document.querySelectorAll("#sizes button").forEach(b => b.onclick = () => { setPref("size", b.dataset.size); applySize(b.dataset.size); flashSaved(); });
 $("langpick").value = replyLanguage();
-$("langpick").onchange = () => { setPref("lang", $("langpick").value); };
+$("langpick").onchange = () => { setPref("lang", $("langpick").value); flashSaved(); };
 applyTheme(pref("theme", "purple")); applySize(pref("size", "normal"));
 
 // ---- The menu under your name (wide screens) ----
@@ -1150,6 +1174,102 @@ $("m_feedback").onclick = () => { menu(false); if ($("fb").hidden) $("fbopen").c
 $("m_logout").onclick = () => { menu(false); $("logout").click(); };
 $("helpfb").onclick = () => { if ($("fb").hidden) $("fbopen").click(); };
 $("chatsearch").oninput = renderChats;
+// ---- Seasons: snow, rain, leaves, petals or a warm glow follow the time of year (north: India). One small text turns it off. ----
+const SEASONS = {
+  christmas: { icon: "\u{1F384}", label: "Snow", kind: "snow" },
+  winter:    { icon: "\u2744\uFE0F", label: "Snow", kind: "snow" },
+  spring:    { icon: "\u{1F338}", label: "Petals", kind: "petals" },
+  summer:    { icon: "\u2600\uFE0F", label: "Sun glow", kind: "glow" },
+  rain:      { icon: "\u{1F327}\uFE0F", label: "Rain", kind: "rain" },
+  autumn:    { icon: "\u{1F342}", label: "Leaves", kind: "leaves" },
+};
+const KINDS = { snow: ["\u2744\uFE0F", "Snow"], rain: ["\u{1F327}\uFE0F", "Rain"], leaves: ["\u{1F342}", "Leaves"],
+                petals: ["\u{1F338}", "Petals"], glow: ["\u2600\uFE0F", "Sun glow"] };
+function seasonFor(d) {  // 1 Dec to 6 Jan Christmas, then winter, spring, summer from 15 March, rain from 1 June, autumn from 16 September
+  const v = (d.getMonth() + 1) * 100 + d.getDate();
+  if (v >= 1201 || v <= 106) return "christmas";
+  if (v <= 215) return "winter"; if (v <= 314) return "spring"; if (v <= 531) return "summer"; if (v <= 915) return "rain";
+  return "autumn";
+}
+const TREE = '<svg viewBox="0 0 22 26" role="img" aria-label="Christmas tree"><path d="M11 1l2 4-2-1-2 1z" fill="#ffd166"/>'
+  + '<path d="M11 3L4 12h4L2 19h6l-3 4h12l-3-4h6l-6-7h4z" fill="#1f9d55"/><rect x="9.5" y="22" width="3" height="3" fill="#8b5a2b"/>'
+  + '<circle class="tw" cx="9" cy="10" r="1.2" fill="#ff5c7a"/><circle class="tw" cx="13" cy="15" r="1.2" fill="#ffd166"/><circle class="tw" cx="8" cy="18" r="1.2" fill="#6ec1ff"/></svg>';
+// Saved choice: "auto" (follow the season, but stay off if the device asks for less motion), "season" (follow the season, forced on),
+// a kind such as "snow", or "off".
+const fxOff = () => pref("fx", "auto") === "off" || (pref("fx", "auto") === "auto" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+const fxEl = { canvas: $("season"), ctx: $("season").getContext("2d"), parts: [], raf: 0, last: 0, kind: "" };
+const pick = list => list[Math.floor(Math.random() * list.length)];
+function newPart(kind, first) {
+  const w = innerWidth, h = innerHeight, x = Math.random() * w, y = first ? Math.random() * h : -12;
+  if (kind === "rain") return { x, y: first ? y : -20, vy: 9 + Math.random() * 6, vx: -1.6, len: 10 + Math.random() * 9 };
+  if (kind === "glow") return { x, y: first ? y : h + 6, vy: -(.15 + Math.random() * .45), vx: (Math.random() - .5) * .3, r: 1 + Math.random() * 2.2, t: Math.random() * 6 };
+  if (kind === "leaves") return { x, y, vy: .6 + Math.random() * 1.1, vx: 0, r: 4 + Math.random() * 4, a: Math.random() * 6, spin: (Math.random() - .5) * .05, sway: Math.random() * 6, col: pick(["#e0852b", "#c2561f", "#d9a441", "#a8431c"]) };
+  if (kind === "petals") return { x, y, vy: .5 + Math.random() * .8, vx: 0, r: 3 + Math.random() * 2.5, a: Math.random() * 6, spin: (Math.random() - .5) * .06, sway: Math.random() * 6, col: pick(["#ffb3c7", "#ff8fb1", "#ffd1dc"]) };
+  return { x, y, vy: .4 + Math.random() * 1.1, vx: 0, r: .8 + Math.random() * 2.2, sway: Math.random() * 6, alpha: .45 + Math.random() * .45 };  // snow
+}
+function fxSize() {
+  const c = fxEl.canvas, dpr = Math.min(devicePixelRatio || 1, 1.5);
+  c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
+  c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px";
+  fxEl.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function fxFrame(now) {
+  const { ctx } = fxEl, k = Math.min(3, (now - (fxEl.last || now)) / 16.7); fxEl.last = now;
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  const kind = fxEl.kind;
+  if (kind === "glow") {  // a soft warm light in the top corner
+    const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 700));
+    g.addColorStop(0, "rgba(255, 190, 80, .22)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  }
+  fxEl.parts.forEach((p, i) => {
+    if (kind === "rain") {
+      p.x += p.vx * k; p.y += p.vy * k;
+      ctx.strokeStyle = "rgba(170, 200, 255, .4)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.vx * 1.2, p.y + p.len); ctx.stroke();
+    } else if (kind === "glow") {
+      p.t += .03 * k; p.x += p.vx * k; p.y += p.vy * k;
+      ctx.fillStyle = `rgba(255, 205, 100, ${.25 + .35 * Math.abs(Math.sin(p.t))})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
+    } else if (kind === "snow") {
+      p.sway += .02 * k; p.x += Math.sin(p.sway) * .5 * k; p.y += p.vy * k;
+      ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
+    } else {  // leaves and petals
+      p.sway += .02 * k; p.a += p.spin * k; p.x += Math.sin(p.sway) * .9 * k; p.y += p.vy * k;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.col; ctx.globalAlpha = .85;
+      ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * .55, 0, 0, 6.3); ctx.fill(); ctx.restore();
+    }
+    if (p.y > innerHeight + 24 || p.y < -30 || p.x < -30 || p.x > innerWidth + 30) fxEl.parts[i] = newPart(kind, false);
+  });
+  fxEl.raf = requestAnimationFrame(fxFrame);
+}
+function fxApply() {
+  const p = pref("fx", "auto"), season = seasonFor(new Date()), auto = SEASONS[season], manual = KINDS[p] ? p : "";
+  const kind = manual || auto.kind, [icon, label] = manual ? KINDS[manual] : [auto.icon, auto.label], off = fxOff();
+  cancelAnimationFrame(fxEl.raf); fxEl.raf = 0; fxEl.last = 0; fxEl.parts = [];
+  fxEl.canvas.hidden = off; fxEl.ctx.clearRect(0, 0, innerWidth, innerHeight);
+  const text = off ? `${icon} ${label} off \u00b7 Start` : `${icon} ${label} \u00b7 Stop`;
+  for (const id of ["seasonpill", "seasonlink"]) { $(id).hidden = false; $(id).textContent = text; $(id).title = off ? "Turn the seasonal effect on" : "Stop the seasonal effect"; }
+  $("seasonicon").innerHTML = off ? "" : (!manual && season === "christmas" ? TREE : icon);  // a small tree at Christmas
+  $("fxpick").value = manual || (p === "off" ? "off" : "auto");
+  if (off) return;
+  fxSize();
+  const n = Math.min(kind === "rain" ? 160 : 110, Math.round(innerWidth * innerHeight / (kind === "rain" ? 9000 : 16000)));
+  for (let i = 0; i < n; i++) fxEl.parts.push(newPart(kind, true));
+  fxEl.kind = kind; fxEl.raf = requestAnimationFrame(fxFrame);
+}
+const fxToggle = () => { setPref("fx", fxOff() ? "season" : "off"); fxApply(); flashSaved(); };
+$("seasonpill").onclick = $("seasonlink").onclick = fxToggle;
+$("fxpick").onchange = () => { setPref("fx", $("fxpick").value); fxApply(); flashSaved(); };
+addEventListener("resize", () => { if (fxEl.raf) { fxSize(); } });
+let savedTimer = 0;
+function flashSaved() {
+  $("savednote").textContent = "\u2714 Saved on this device";
+  clearTimeout(savedTimer); savedTimer = setTimeout(() => { $("savednote").textContent = "Every change is saved by itself."; }, 3000);
+}
+$("settingsdone").onclick = () => { hideOthers(""); panelState(); };
+$("settingsopen").onclick = () => openPanel("settings");
+$("helpopen").onclick = () => openPanel("help");
+fxApply();
+
 $("new").onclick = () => openChat(newId());
 $("list").onclick = () => {
   if (wide.matches) return;  // the sidebar already shows the list
@@ -1409,8 +1529,17 @@ try {
   scene.add(core, inner, stars);
   window.setSceneColors = (a, b) => { core.material.color.set(a); inner.material.color.set(b); };
   { const css = getComputedStyle(document.documentElement); window.setSceneColors(css.getPropertyValue("--c1").trim(), css.getPropertyValue("--c2").trim()); }
-  const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  // On a wide screen the shape sits in the middle of the area beside the sidebar, not of the whole window.
+  const work = document.getElementById("work");
+  const resize = () => {
+    const sideOn = work && getComputedStyle(document.getElementById("side")).display !== "contents" && !document.querySelector("main").hidden;
+    const left = sideOn ? Math.round(work.getBoundingClientRect().left) : 0, width = Math.max(1, innerWidth - left);
+    renderer.setSize(width, innerHeight);
+    renderer.domElement.style.left = left + "px"; renderer.domElement.style.right = "auto";
+    camera.aspect = width / innerHeight; camera.updateProjectionMatrix();
+  };
   addEventListener("resize", resize); resize();
+  if (window.ResizeObserver && work) new ResizeObserver(resize).observe(work);  // also when you log in or out
   let x = 0, y = 0;
   addEventListener("pointermove", e => { x = e.clientX / innerWidth - .5; y = e.clientY / innerHeight - .5; });
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
