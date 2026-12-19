@@ -943,7 +943,10 @@ $("form").onsubmit = async event => {
 // goes into the message box and is asked, same as typing it, except it also sends itself.
 // A video, photo or other file can never be chosen by voice: picking a file always needs your own tap on
 // + Attach, on every website, because a browser never lets a page open your files by itself.
-function wantTheme(word) { return Object.keys(THEMES).find(k => k === word || THEMES[k].name.toLowerCase() === word); }
+// The 4 themes are Purple, Ocean, Forest and Sunset; a colour word that is not one of their names is matched to the closest one.
+const THEME_COLOURS = { green: "forest", blue: "ocean", teal: "ocean", cyan: "ocean", navy: "ocean",
+  red: "sunset", orange: "sunset", pink: "sunset", yellow: "sunset", violet: "purple", indigo: "purple", lavender: "purple" };
+function wantTheme(word) { return (Object.keys(THEMES).includes(word) && word) || THEME_COLOURS[word]; }
 function wantLang(word) {
   if (word.length < 3) return null;  // "in", "to" and the like must never guess a language
   const opts = [...document.querySelectorAll("#langpick option")];
@@ -976,7 +979,7 @@ function voiceCommand(said) {
   if (any("open", "show") && has("help")) { openPanel("help"); return true; }
   if (has("chat") && any("new", "naya", "nayi", "nai")) { $("new").click(); return true; }
   if ((has("log") && has("out")) || (has("sign") && has("out")) || has("logout")) { $("logout").click(); return true; }
-  const theme = ["purple", "ocean", "forest", "sunset"].find(has);
+  const theme = words.map(wantTheme).find(Boolean);
   if (theme && any("theme", "themes", "color", "colors", "colour", "colours", "change", "set", "switch")) {
     openPanel("settings"); document.querySelector(`#themes [data-theme="${theme}"]`).click(); return true;
   }

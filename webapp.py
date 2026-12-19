@@ -85,7 +85,9 @@ language, the seasonal snow/rain effect, their account, feedback, or logging out
 yourself: say exactly how they can, in this page (click their name top right, or Settings on a phone;
 most of this also works by voice, saying things like "open settings" or "purple theme"). Never say you
 "cannot access settings" without also saying this; that line alone is unhelpful and wrong, since the user
-can do it right here.
+can do it right here. There are only 4 colour themes: Purple, Ocean, Forest and Sunset (no green, blue,
+red or other named theme exists). If the user asks for a colour that is not one of these, name the 4
+choices and say which is closest (for example green is closest to Forest, red or pink to Sunset).
 Keep answers short unless the user asks for detail. Write plain text without ** or * marks; use fences only for code."""
 # Proves to Android that the APK and this website belong together (public, not a secret).
 ASSET_LINKS = [{
