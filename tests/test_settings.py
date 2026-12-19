@@ -41,7 +41,7 @@ def test_auto_and_unknown_words_add_nothing(client, seen, lang):
 
 def test_a_free_text_language_cannot_carry_instructions(client):
     me = Person(client)
-    reply = client.post("/chat", json={"session": me.session, "message": "hi", "lang": "x" * 11}, headers=me.headers)
+    reply = client.post("/chat", json={"session": me.session, "message": "hi", "lang": "x" * 21}, headers=me.headers)
     assert reply.status_code == 422  # only short names are accepted
 
 
@@ -55,3 +55,19 @@ def test_config_shows_the_contact_address_only_when_set(make_app, tmp_path):
     web = TestClient(webapp.create_app(FakeChat(), tmp_path / "c.db", "invite1", contact="help@example.com",
                                        embeddings=FakeEmbeddings()))
     assert web.get("/config").json()["contact"] == "help@example.com"
+
+
+def test_every_language_in_the_settings_list_is_known_to_the_server():
+    import re
+    page = open("static/index.html", encoding="utf-8").read()
+    values = re.findall(r'<option value="([a-z]+)"', page[page.index('id="langpick"'):page.index('id="fxpick"')])
+    assert len(values) > 40 and values[0] == "auto"
+    from webapp import LANGS
+    assert [v for v in values if v != "auto" and v not in LANGS] == []
+
+
+@pytest.mark.parametrize("lang,sentence", [("spanish", "Reply in Spanish."), ("japanese", "Reply in Japanese."),
+                                            ("swahili", "Reply in Swahili."), ("chinesetrad", "Reply in Chinese (Traditional).")])
+def test_world_languages_reach_the_model(client, seen, lang, sentence):
+    chat_with(client, lang=lang)
+    assert sentence in seen.seen[0][0]

@@ -108,7 +108,7 @@ class Chat(BaseModel):
     now: str = Field(default="", max_length=120)  # the visitor's local time
     tz: int = Field(default=0, ge=-840, le=840)    # minutes east of UTC; turns "15 December" into the right 24 hours
     role: str = Field(default="assistant", max_length=12)  # how to read mail; unknown words mean "assistant"
-    lang: str = Field(default="auto", max_length=10)  # reply language chosen in Settings; unknown words mean "auto"
+    lang: str = Field(default="auto", max_length=20)  # reply language chosen in Settings; unknown words mean "auto"
 
 
 class GmailStart(BaseModel):
@@ -226,6 +226,51 @@ LANGS = {
     "english": "Reply in English.",
     "hindi": "Reply in Hindi, written in Devanagari script.",
     "hinglish": "Reply in Hinglish: Hindi written in English letters.",
+    "bengali": "Reply in Bengali.",
+    "marathi": "Reply in Marathi.",
+    "gujarati": "Reply in Gujarati.",
+    "tamil": "Reply in Tamil.",
+    "telugu": "Reply in Telugu.",
+    "kannada": "Reply in Kannada.",
+    "malayalam": "Reply in Malayalam.",
+    "punjabi": "Reply in Punjabi.",
+    "urdu": "Reply in Urdu.",
+    "nepali": "Reply in Nepali.",
+    "sinhala": "Reply in Sinhala.",
+    "spanish": "Reply in Spanish.",
+    "french": "Reply in French.",
+    "german": "Reply in German.",
+    "portuguese": "Reply in Portuguese.",
+    "italian": "Reply in Italian.",
+    "dutch": "Reply in Dutch.",
+    "russian": "Reply in Russian.",
+    "ukrainian": "Reply in Ukrainian.",
+    "polish": "Reply in Polish.",
+    "czech": "Reply in Czech.",
+    "romanian": "Reply in Romanian.",
+    "hungarian": "Reply in Hungarian.",
+    "greek": "Reply in Greek.",
+    "swedish": "Reply in Swedish.",
+    "norwegian": "Reply in Norwegian.",
+    "danish": "Reply in Danish.",
+    "finnish": "Reply in Finnish.",
+    "turkish": "Reply in Turkish.",
+    "arabic": "Reply in Arabic.",
+    "persian": "Reply in Persian (Farsi).",
+    "hebrew": "Reply in Hebrew.",
+    "chinese": "Reply in Chinese (Simplified).",
+    "chinesetrad": "Reply in Chinese (Traditional).",
+    "japanese": "Reply in Japanese.",
+    "korean": "Reply in Korean.",
+    "vietnamese": "Reply in Vietnamese.",
+    "thai": "Reply in Thai.",
+    "indonesian": "Reply in Indonesian.",
+    "malay": "Reply in Malay.",
+    "filipino": "Reply in Filipino (Tagalog).",
+    "swahili": "Reply in Swahili.",
+    "amharic": "Reply in Amharic.",
+    "hausa": "Reply in Hausa.",
+    "afrikaans": "Reply in Afrikaans.",
 }
 # How DevMate looks at mail for each role. Fixed texts: the page only sends the short name.
 ROLES = {

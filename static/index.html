@@ -384,7 +384,8 @@
     <p class="note">Reply language</p>
     <select id="langpick" aria-label="Reply language">
       <option value="auto">Same language as my message</option><option value="english">English</option>
-      <option value="hinglish">Hinglish (Hindi in English letters)</option><option value="hindi">Hindi (Devanagari)</option></select>
+      <option value="hinglish">Hinglish (Hindi in English letters)</option><option value="hindi">हिन्दी (Hindi)</option>
+      <option value="bengali">বাংলা (Bengali)</option><option value="marathi">मराठी (Marathi)</option><option value="gujarati">ગુજરાતી (Gujarati)</option><option value="tamil">தமிழ் (Tamil)</option><option value="telugu">తెలుగు (Telugu)</option><option value="kannada">ಕನ್ನಡ (Kannada)</option><option value="malayalam">മലയാളം (Malayalam)</option><option value="punjabi">ਪੰਜਾਬੀ (Punjabi)</option><option value="urdu">اردو (Urdu)</option><option value="nepali">नेपाली (Nepali)</option><option value="sinhala">සිංහල (Sinhala)</option><option value="spanish">Español (Spanish)</option><option value="french">Français (French)</option><option value="german">Deutsch (German)</option><option value="portuguese">Português (Portuguese)</option><option value="italian">Italiano (Italian)</option><option value="dutch">Nederlands (Dutch)</option><option value="russian">Русский (Russian)</option><option value="ukrainian">Українська (Ukrainian)</option><option value="polish">Polski (Polish)</option><option value="czech">Čeština (Czech)</option><option value="romanian">Română (Romanian)</option><option value="hungarian">Magyar (Hungarian)</option><option value="greek">Ελληνικά (Greek)</option><option value="swedish">Svenska (Swedish)</option><option value="norwegian">Norsk (Norwegian)</option><option value="danish">Dansk (Danish)</option><option value="finnish">Suomi (Finnish)</option><option value="turkish">Türkçe (Turkish)</option><option value="arabic">العربية (Arabic)</option><option value="persian">فارسی (Persian (Farsi))</option><option value="hebrew">עברית (Hebrew)</option><option value="chinese">简体中文 (Chinese (Simplified))</option><option value="chinesetrad">繁體中文 (Chinese (Traditional))</option><option value="japanese">日本語 (Japanese)</option><option value="korean">한국어 (Korean)</option><option value="vietnamese">Tiếng Việt (Vietnamese)</option><option value="thai">ไทย (Thai)</option><option value="indonesian">Bahasa Indonesia (Indonesian)</option><option value="malay">Bahasa Melayu (Malay)</option><option value="filipino">Filipino (Filipino (Tagalog))</option><option value="swahili">Kiswahili (Swahili)</option><option value="amharic">አማርኛ (Amharic)</option><option value="hausa">Hausa</option><option value="afrikaans">Afrikaans</option></select>
     <p class="note">Seasonal effect (snow, rain, leaves and so on follow the time of year)</p>
     <select id="fxpick" aria-label="Seasonal effect">
       <option value="auto">Automatic, by season</option><option value="snow">Snow</option><option value="rain">Rain</option>
@@ -1132,6 +1133,7 @@ $("fbsend").onclick = async () => {
   try {
     await api("/review", { stars: myStars, comment: $("fbtext").value });
     $("fbnote").textContent = "Thank you! The developer will read this.";
+    setTimeout(() => { if (!$("fb").hidden) { $("fb").hidden = true; panelState(); } }, 1200);  // closes by itself after the thanks
   } catch (error) { $("fbnote").textContent = error.message; }
   $("fbsend").disabled = false;
 };
@@ -1143,7 +1145,7 @@ const THEMES = {
   forest: { name: "Forest", c1: "#22a06b", c2: "#a3c93a", c3: "#0f4d34", bg1: "#0f3326", bg2: "#030d09", link: "#b8f08e", rgb: "150, 230, 180", rgb1: "34, 160, 107" },
   sunset: { name: "Sunset", c1: "#ff6b6b", c2: "#ffb347", c3: "#7a2b2b", bg1: "#3a1428", bg2: "#0d0408", link: "#ffd29e", rgb: "255, 170, 160", rgb1: "255, 107, 107" },
 };
-const LANGS = ["auto", "english", "hinglish", "hindi"];
+const LANGS = [...document.querySelectorAll("#langpick option")].map(o => o.value);  // every language in the list
 const pref = (key, fallback) => { try { return localStorage.getItem("devmate_" + key) || fallback; } catch (error) { return fallback; } };
 const setPref = (key, value) => { try { localStorage.setItem("devmate_" + key, value); } catch (error) { /* private mode: it just will not be remembered */ } };
 function applyTheme(name) {
