@@ -88,8 +88,48 @@
   ::-webkit-scrollbar-thumb { background: rgba(160, 150, 255, .45); border-radius: 8px; }
   ::-webkit-scrollbar-thumb:hover { background: rgba(190, 180, 255, .7); }
   ::-webkit-scrollbar-button { display: none; }
+  #side, #work { display: contents; }  /* phones and narrow windows: exactly as before */
   main.landing #chat { display: none; }
   main.landing #hero { display: block; margin-bottom: 14px; }
+
+  /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
+  @media (min-width: 900px) {
+    main { max-width: none; margin: 0; flex-direction: row; gap: 0; padding: 0; perspective: none; }
+    #side { display: flex; flex-direction: column; flex: none; width: 280px; height: 100%; padding: 16px 12px 12px; gap: 8px;
+            background: rgba(7, 5, 22, .8); border-right: 1px solid rgba(160, 150, 255, .18); overflow: hidden; }
+    #work { display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; padding: 0 0 18px; gap: 10px; perspective: 900px; }
+    #side header, #side header .row { display: contents; }
+    #side h1 { order: 0; font-size: 24px; padding: 2px 6px 8px; }
+    #list { display: none; }
+    #new { order: 1; width: 100%; }
+    #chats { order: 2; display: flex; flex: 1; min-height: 0; max-height: none; overflow-y: auto; gap: 2px; padding: 4px 0; }
+    #chats { font-size: 13px; color: rgba(238, 238, 255, .6); }
+    #chats::before { content: "Chats"; font-size: 12px; opacity: .6; padding: 6px 8px 4px; }
+    #chats .row { gap: 2px; border-radius: 10px; }
+    #chats .row:hover, #chats .row:focus-within { background: rgba(124, 92, 255, .18); }
+    #chats .row.active { background: rgba(124, 92, 255, .32); }
+    #chats .row button { background: none; box-shadow: none; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+    #chats .row button:last-child { opacity: 0; font-size: 12px; color: #ffb3c0; }
+    #chats .row:hover button:last-child, #chats .row:focus-within button:last-child { opacity: 1; }
+    #docs { order: 3; display: flex; max-height: 26vh; padding: 4px 6px; font-size: 13px; border-top: 1px solid rgba(160, 150, 255, .18); }
+    #docs .row button { padding: 4px 8px; font-size: 12px; }
+    #whobar { order: 4; flex-wrap: wrap; gap: 4px 12px; padding: 8px 6px 0; border-top: 1px solid rgba(160, 150, 255, .18); }
+    #whobar #who { flex: 1 0 100%; }
+    #logout { order: 5; width: 100%; }
+    main.landing header { position: static; }
+    main.landing #work { justify-content: center; }
+    main.landing.panel #work { justify-content: flex-start; }
+    #work > #acct, #work > #fb, #work > #form, #work > #hero { width: min(780px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
+    #work > #acct, #work > #fb { margin-top: 14px; }
+    #chat { padding: 18px max(24px, calc((100% - 780px) / 2)); gap: 18px; }
+    .msg { font-size: 17px; line-height: 1.65; }
+    .msg:not(.human):not(.error) { max-width: 100%; padding: 2px 0; background: none; border: 0; box-shadow: none; }
+    .human { max-width: 80%; border-radius: 18px; }
+    .rate { margin-left: 0; }
+    textarea, input { font-size: 17px; }
+    #hero h2 { font-size: clamp(34px, 4vw, 52px); }
+    #hero p { font-size: 18px; }
+  }
   @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
   .box { border: 2px solid transparent; border-radius: 22px; padding: 10px; transform-style: preserve-3d;
         transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .15s ease-out;
@@ -203,12 +243,17 @@
     <button id="vclose" type="button">Close</button></div>
 </div>
 <main hidden>
+ <aside id="side">
   <header><h1>DevMate</h1><div class="row">
     <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
     <button id="logout" type="button">Log out</button></div></header>
   <div id="whobar"><span id="who"></span><button id="account" type="button" class="link">Account</button>
     <button id="fbopen" type="button" class="link">Feedback</button>
     <a href="/privacy" target="_blank" rel="noopener">Privacy</a></div>
+  <div id="chats" hidden></div>
+  <div id="docs" hidden></div>
+ </aside>
+ <div id="work">
   <section id="acct" hidden>
     <h3>Your account</h3>
     <div id="emailbox" hidden>
@@ -264,8 +309,6 @@
     <p class="note">The developer reads your score and words to make DevMate better. Do not write private details. You can change your review any time.</p>
     <p id="fbnote" class="note" role="status"></p>
   </section>
-  <div id="chats" hidden></div>
-  <div id="docs" hidden></div>
   <div id="chat" aria-live="polite"></div>
   <section id="hero">
     <h2>What shall we solve today?</h2>
@@ -295,6 +338,7 @@
     </div>
     <p class="note">Your questions, code, photos, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
+ </div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -307,7 +351,17 @@ const save = () => localStorage.setItem("session", session);
 save();
 window.thinking = false;
 
-const panelState = () => document.querySelector("main").classList.toggle("panel", !$("acct").hidden || !$("chats").hidden || !$("fb").hidden);
+// On a wide screen the chat list is always shown in the sidebar; on a phone it opens and closes with the History button.
+const wide = matchMedia("(min-width: 900px)");
+const panelState = () => document.querySelector("main").classList.toggle("panel", !$("acct").hidden || !$("fb").hidden || (!wide.matches && !$("chats").hidden));
+const closeLists = () => { if (!wide.matches) $("chats").hidden = $("docs").hidden = true; };
+function sideSync() {
+  if (!token || document.querySelector("main").hidden) return;
+  $("chats").hidden = $("docs").hidden = !wide.matches;
+  if (wide.matches) { listChats(); listDocs(); }
+  panelState();
+}
+wide.addEventListener("change", sideSync);
 const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
 function show(role, text, sources = [], pictures = [], files = [], actions = []) {
@@ -548,6 +602,7 @@ async function enter() {
     grow();
     $("who").textContent = "Signed in as " + name;
     await loadHistory();
+    sideSync();
   } catch (error) {
     if (!token) return;  // login expired; the login screen is already showing
     document.querySelector("main").hidden = true; $("auth").hidden = false;
@@ -732,6 +787,7 @@ $("form").onsubmit = async event => {
     }
   }
   window.thinking = false; $("send").textContent = "Send";
+  if (wide.matches) listChats();
 };
 
 // Voice typing, only in browsers that have it.
@@ -772,8 +828,11 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("p
 function openChat(id) {
   if (window.thinking) return;
   session = id; save();
-  $("chats").hidden = $("docs").hidden = true; panelState();
+  closeLists();
+  if (wide.matches) $("acct").hidden = $("fb").hidden = true;  // the sidebar stays, so a panel must not hide the chat you picked
+  panelState();
   loadHistory();
+  if (wide.matches) listChats();  // marks the open chat
 }
 async function listChats() {
   let chats;
@@ -785,6 +844,7 @@ async function listChats() {
     row.className = "row";
     open.type = remove.type = "button";
     open.textContent = chat.title; open.onclick = () => openChat(chat.id);
+    if (chat.id === session) row.classList.add("active");
     remove.textContent = "Delete";
     remove.onclick = async () => {
       if (window.thinking || !confirm("Delete this chat for ever?")) return;
@@ -876,7 +936,7 @@ $("ghoff").onclick = async () => {
 };
 $("account").onclick = async () => {
   $("acct").hidden = !$("acct").hidden;
-  if (!$("acct").hidden) $("chats").hidden = $("docs").hidden = $("fb").hidden = true;
+  if (!$("acct").hidden) { closeLists(); $("fb").hidden = true; }
   panelState();
   if ($("acct").hidden) return;
   $("acctnote").textContent = "";
@@ -932,7 +992,7 @@ for (let n = 1; n <= 5; n++) {
 }
 $("fbopen").onclick = async () => {
   $("fb").hidden = !$("fb").hidden;
-  if (!$("fb").hidden) $("acct").hidden = $("chats").hidden = $("docs").hidden = true;
+  if (!$("fb").hidden) { $("acct").hidden = true; closeLists(); }
   panelState();
   if ($("fb").hidden) return;
   $("fbnote").textContent = "";
@@ -953,6 +1013,7 @@ $("fbsend").onclick = async () => {
 };
 $("new").onclick = () => openChat(newId());
 $("list").onclick = () => {
+  if (wide.matches) return;  // the sidebar already shows the list
   $("acct").hidden = $("fb").hidden = true;
   $("chats").hidden = $("docs").hidden = !$("chats").hidden;
   panelState();
