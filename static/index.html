@@ -970,14 +970,14 @@ function voiceCommand(said) {
     if (!$("viewer").hidden) { closeViewer(); return true; }
     if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
   }
-  if (any("open", "show") && has("settings")) { openPanel("settings"); return true; }
-  if (any("open", "show") && any("account", "profile")) { openPanel("acct"); return true; }
+  if (any("open", "show") && any("settings", "setting")) { openPanel("settings"); return true; }
+  if (any("open", "show") && any("account", "accounts", "profile")) { openPanel("acct"); return true; }
   if (any("open", "show") && has("feedback")) { openPanel("fb"); return true; }
   if (any("open", "show") && has("help")) { openPanel("help"); return true; }
   if (has("chat") && any("new", "naya", "nayi", "nai")) { $("new").click(); return true; }
   if ((has("log") && has("out")) || (has("sign") && has("out")) || has("logout")) { $("logout").click(); return true; }
   const theme = ["purple", "ocean", "forest", "sunset"].find(has);
-  if (theme && any("theme", "color", "colour", "change", "set", "switch")) {
+  if (theme && any("theme", "themes", "color", "colors", "colour", "colours", "change", "set", "switch")) {
     openPanel("settings"); document.querySelector(`#themes [data-theme="${theme}"]`).click(); return true;
   }
   if (has("text") && any("large", "bigger", "big")) {
@@ -992,12 +992,12 @@ function voiceCommand(said) {
     if (opt) { openPanel("settings"); setLang(opt); return true; }
   }
   const effect = ["snow", "rain", "leaves", "petals", "glow"].find(has);
-  if (any("stop", "band") && (effect || any("season", "effect"))) {
+  if (any("stop", "band") && (effect || any("season", "seasons", "effect", "effects"))) {
     if (!fxOff()) fxToggle();
     return true;
   }
   if (any("start", "on", "chalu") && effect) { setFx(effect); return true; }
-  if (any("start", "on", "chalu") && any("season", "effect", "automatic")) { setFx("auto"); return true; }
+  if (any("start", "on", "chalu") && any("season", "seasons", "effect", "effects", "automatic")) { setFx("auto"); return true; }
   return false;
 }
 // Voice typing, only in browsers that have it.
