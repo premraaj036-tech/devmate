@@ -965,6 +965,22 @@ function voiceCommand(said) {
   const any = (...ws) => ws.some(has);
   const all = (...ws) => ws.every(has);
 
+  if (!$("fb").hidden) {  // the Feedback panel is open: stars, dictation and Send all work by voice here too
+    const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, to: 2, too: 2, for: 4, won: 1 };
+    for (let i = 0; i < words.length - 1; i++) {
+      const n = NUM[words[i]] || (/^[1-5]$/.test(words[i]) && Number(words[i]));
+      if (n && (words[i + 1] === "star" || words[i + 1] === "stars")) {
+        document.querySelectorAll("#stars button")[n - 1].click(); return true;
+      }
+    }
+    const typed = said.match(/^\s*(?:please\s+)?type[:\s]+(.+?)\s*$/i);  // keeps the words' original case, unlike `words` above
+    if (typed) {
+      $("fbtext").value = (($("fbtext").value ? $("fbtext").value + " " : "") + typed[1]).slice(0, 1000);
+      return true;
+    }
+    if (any("send", "submit") && !any("message", "chat", "question")) { $("fbsend").click(); return true; }
+  }
+
   if (any("close", "hide", "done") && !any("snow", "rain", "leaves", "petals", "glow")) {  // "close"/"done" alone, not "close the snow"
     if (!$("viewer").hidden) { closeViewer(); return true; }
     if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
