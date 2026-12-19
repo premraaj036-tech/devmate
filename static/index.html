@@ -938,6 +938,55 @@ $("form").onsubmit = async event => {
   if (wide.matches) listChats();
 };
 
+// Voice commands: a short, fixed list of things said out loud that DevMate does straight away, with no
+// typing and no AI call (instant, and nothing is sent anywhere for these). Anything else you say still
+// goes into the message box and is asked, same as typing it, except it also sends itself.
+// A video, photo or other file can never be chosen by voice: picking a file always needs your own tap on
+// + Attach, on every website, because a browser never lets a page open your files by itself.
+function wantTheme(word) { return Object.keys(THEMES).find(k => k === word || THEMES[k].name.toLowerCase() === word); }
+function wantLang(word) {
+  const opts = [...document.querySelectorAll("#langpick option")];
+  return opts.find(o => o.value === word)
+      || opts.find(o => o.value.startsWith(word) || o.textContent.toLowerCase().includes(word));
+}
+function setLang(opt) { $("langpick").value = opt.value; $("langpick").dispatchEvent(new Event("change")); }
+function setFx(name) { $("fxpick").value = name; $("fxpick").dispatchEvent(new Event("change")); }
+const PANEL_WORDS = { settings: "acct", account: "acct", feedback: "fb", help: "help", setting: "acct" };
+// Returns true when `said` matched a command and was carried out; false means "treat it as a normal question".
+function voiceCommand(said) {
+  const text = said.trim().toLowerCase().replace(/[.!?]+$/, "");
+  let m;
+  if (/^(please )?(open|show)( the| my)? settings$/.test(text)) { openPanel("settings"); return true; }
+  if (/^(please )?(open|show)( the| my)? (account|profile)$/.test(text)) { openPanel("acct"); return true; }
+  if ((m = text.match(/^(?:please )?(?:open|show)(?: the| my)? (help|feedback)$/))) { openPanel(m[1] === "feedback" ? "fb" : "help"); return true; }
+  if (/^(close|hide)( this| the)?( panel| settings| window)?$/.test(text) || /band (kar|kro)/.test(text)) {
+    if (!$("viewer").hidden) closeViewer(); else { hideOthers(""); panelState(); }
+    return true;
+  }
+  if (/^(start|open)?\s*(a )?new chat$/.test(text) || /nay[ai] chat/.test(text)) { $("new").click(); return true; }
+  if (/^log\s?out$|^sign\s?out$/.test(text)) { $("logout").click(); return true; }
+  if ((m = text.match(/^(?:change (?:the )?(?:colou?r|theme) to |(?:colou?r|theme) )?(purple|ocean|forest|sunset)(?: theme| colou?r)?$/))) {
+    const key = wantTheme(m[1]);
+    if (key) { openPanel("settings"); document.querySelector(`#themes [data-theme="${key}"]`).click(); return true; }
+  }
+  if (/^(make the text|text) large(r)?$|^increase( the)? text( size)?$/.test(text)) {
+    openPanel("settings"); document.querySelector('#sizes [data-size="large"]').click(); return true;
+  }
+  if (/^(make the text|text) (normal|smaller)$|^normal text( size)?$|^decrease( the)? text( size)?$/.test(text)) {
+    openPanel("settings"); document.querySelector('#sizes [data-size="normal"]').click(); return true;
+  }
+  if ((m = text.match(/^(?:reply|talk|answer)(?: to me)? in (\w+)$|^(\w+) mein (?:jawab|baat)/))) {
+    const opt = wantLang((m[1] || m[2] || "").toLowerCase());
+    if (opt) { openPanel("settings"); setLang(opt); return true; }
+  }
+  if (/^stop (the )?(snow|rain|leaves|petals|glow|season|effect)$/.test(text)) {
+    if (!fxOff()) fxToggle();
+    return true;
+  }
+  if ((m = text.match(/^(?:start|turn on) (?:the )?(snow|rain|leaves|petals|glow)$/))) { setFx(m[1]); return true; }
+  if (/^(start|turn on)( the)? (season|effect|automatic)( effect)?$/.test(text)) { setFx("auto"); return true; }
+  return false;
+}
 // Voice typing, only in browsers that have it.
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Speech) {
@@ -949,7 +998,11 @@ if (Speech) {
   ear.onstart = () => { listening = true; $("mic").textContent = "Listening..."; };
   ear.onend = () => { listening = false; $("mic").textContent = "Mic"; };
   ear.onresult = e => {
-    $("message").value = ($("message").value + " " + e.results[0][0].transcript).trim().slice(0, 2000);
+    const said = e.results[0][0].transcript;
+    if (window.thinking || voiceCommand(said)) return;  // a known command runs itself; nothing is sent to the AI for it
+    $("message").value = ($("message").value + " " + said).trim().slice(0, 2000);
+    grow();
+    if (!window.thinking) $("form").requestSubmit();  // speaking it is enough; no tap on Send needed
   };
   ear.onerror = e => { if (e.error === "not-allowed") show("ai error", "Allow the microphone to use voice typing."); };
 }
