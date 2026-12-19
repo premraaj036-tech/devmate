@@ -965,6 +965,31 @@ function voiceCommand(said) {
   const any = (...ws) => ws.some(has);
   const all = (...ws) => ws.every(has);
 
+  if (!$("acct").hidden) {
+    // Disconnecting GitHub or Gmail is reversible (you can always reconnect), so voice can do it directly.
+    if (any("disconnect", "remove", "unlink") && has("github") && !$("ghoff").hidden) { $("ghoff").click(); return true; }
+    if (any("disconnect", "remove", "unlink") && has("gmail") && !$("gmoff").hidden) { $("gmoff").click(); return true; }
+    // Connecting Gmail only opens Google's own sign-in popup, nothing secret is said out loud, so this is safe too.
+    if (any("connect", "add", "allow") && has("gmail")) {
+      const withReplies = any("replies", "reply", "organise", "organize", "organising", "organizing", "write");
+      const btn = withReplies ? ($("gmsavewrite").hidden ? $("gmup") : $("gmsavewrite")) : ($("gmsave").hidden ? null : $("gmsave"));
+      if (btn && !btn.hidden) { btn.click(); return true; }
+    }
+    // Connecting GitHub needs a secret token pasted in by hand; voice only points you to the box, never fills it.
+    if (any("connect", "add") && has("github") && !$("ghconnect").hidden) {
+      $("ghtoken").scrollIntoView({ block: "center" }); $("ghtoken").focus();
+      $("acctnote").textContent = "Paste your GitHub token in the box, then press Connect GitHub.";
+      return true;
+    }
+    // Deleting the account is permanent, so voice only opens this section; typing the password/DELETE and
+    // pressing the button, by hand, stays a deliberate, physical last step that a misheard word cannot trigger.
+    if (any("delete", "remove") && any("account", "accounts")) {
+      $("delete").scrollIntoView({ block: "center" });
+      $("acctnote").textContent = "For your safety this last step is by hand: type your password (or DELETE) below, then press \u2018Delete my account\u2019.";
+      return true;
+    }
+  }
+
   if (!$("fb").hidden) {  // the Feedback panel is open: stars, dictation and Send all work by voice here too
     const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, to: 2, too: 2, for: 4, won: 1 };
     for (let i = 0; i < words.length - 1; i++) {
