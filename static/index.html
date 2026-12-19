@@ -990,7 +990,9 @@ function voiceCommand(said) {
     }
   }
 
-  if (!$("fb").hidden) {  // the Feedback panel is open: stars, dictation and Send all work by voice here too
+  if (!$("fb").hidden) {
+    // While this panel is open, nothing you say is sent to the AI: it is either a short control word
+    // below, or it is taken as more of the feedback itself, typed straight into the box, no "type" needed.
     const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, to: 2, too: 2, for: 4, won: 1 };
     for (let i = 0; i < words.length - 1; i++) {
       const n = NUM[words[i]] || (/^[1-5]$/.test(words[i]) && Number(words[i]));
@@ -998,12 +1000,16 @@ function voiceCommand(said) {
         document.querySelectorAll("#stars button")[n - 1].click(); return true;
       }
     }
-    const typed = said.match(/^\s*(?:please\s+)?type[:\s]+(.+?)\s*$/i);  // keeps the words' original case, unlike `words` above
-    if (typed) {
-      $("fbtext").value = (($("fbtext").value ? $("fbtext").value + " " : "") + typed[1]).slice(0, 1000);
+    if (any("delete", "clear", "erase") && !any("star", "stars")) {  // said something wrong: wipe the box and start again
+      $("fbtext").value = ""; $("fbnote").classList.remove("warn"); $("fbnote").textContent = "Cleared. Say what you want to write.";
       return true;
     }
-    if (any("send", "submit") && !any("message", "chat", "question")) { $("fbsend").click(); return true; }
+    if (any("close", "hide", "done")) { hideOthers(""); panelState(); return true; }
+    if (any("send", "submit")) { $("fbsend").click(); return true; }
+    const typed = said.match(/^\s*(?:please\s+)?type[:\s]+(.+?)\s*$/i);  // the "type" word is optional, kept only to strip it off if said
+    const text = (typed ? typed[1] : said).trim();  // said, not `words`: this keeps capitals, punctuation, Hindi script and so on
+    if (text) $("fbtext").value = (($("fbtext").value ? $("fbtext").value + " " : "") + text).slice(0, 1000);
+    return true;
   }
 
   if (any("close", "hide", "done") && !any("snow", "rain", "leaves", "petals", "glow")) {  // "close"/"done" alone, not "close the snow"
