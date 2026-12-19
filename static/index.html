@@ -1005,7 +1005,9 @@ function voiceCommand(said) {
   if (any("start", "on", "chalu") && effect) { setFx(effect); return true; }
   // "change/set the (seasonal) effect to rain": needs the season/effect word too, so an ordinary sentence
   // that merely mentions rain or the weather (not DevMate's own setting) is never mistaken for a command.
-  if (any("change", "set", "switch") && effect && any("season", "seasons", "effect", "effects")) { setFx(effect); return true; }
+  // The exact verb (change/set/make/want/...) gets misheard often; naming an effect together with the
+  // word "season"/"effect" is already a clear enough ask, as long as it is not asking to stop it.
+  if (effect && any("season", "seasons", "effect", "effects") && !any("stop", "band")) { setFx(effect); return true; }
   if (any("start", "on", "chalu") && any("season", "seasons", "effect", "effects", "automatic")) { setFx("auto"); return true; }
   return false;
 }
