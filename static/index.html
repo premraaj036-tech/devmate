@@ -965,7 +965,7 @@ function voiceCommand(said) {
   const any = (...ws) => ws.some(has);
   const all = (...ws) => ws.every(has);
 
-  if (any("close", "hide") && !any("snow", "rain", "leaves", "petals", "glow")) {  // "close" alone, not "close the snow"
+  if (any("close", "hide", "done") && !any("snow", "rain", "leaves", "petals", "glow")) {  // "close"/"done" alone, not "close the snow"
     if (!$("viewer").hidden) { closeViewer(); return true; }
     if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
   }
