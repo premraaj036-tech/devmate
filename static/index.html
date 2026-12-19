@@ -109,18 +109,25 @@
   .helplist { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
   .btnlink { display: inline-flex; align-self: flex-start; color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); border-radius: 12px; padding: 10px 16px; text-decoration: none; box-shadow: 0 4px 0 var(--c3); }
   #season { z-index: 5; pointer-events: none; }
-  #seasonicon { display: inline-block; margin-left: 8px; font-size: 18px; vertical-align: 3px; text-shadow: none; letter-spacing: 0; }
-  #seasonicon svg { width: 22px; height: 26px; display: block; }
-  #seasonicon .tw { animation: twinkle 1.6s ease-in-out infinite; }
-  #seasonicon .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonicon .tw:nth-of-type(3) { animation-delay: -1s; }
+  /* one small round button at the top right: lit when the effect runs, dim when stopped; the words show on hover */
+  #seasonbtn { position: fixed; z-index: 6; top: 10px; right: 16px; width: 36px; height: 36px; padding: 0; border-radius: 10px;
+        box-shadow: none; background: rgba(13, 10, 36, .55); border: 1px solid rgba(var(--rgb), .3); display: none;
+        align-items: center; justify-content: center; font-size: 19px; line-height: 1; }
+  #seasonbtn:hover { background: rgba(var(--rgb1), .3); }
+  #seasonbtn.on { border-color: rgba(255, 255, 255, .85); }
+  #seasonbtn:not(.on) svg, #seasonbtn:not(.on) .em { filter: grayscale(1); opacity: .5; }
+  #seasonbtn svg { width: 18px; height: 22px; display: block; }
+  #seasonbtn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0; white-space: nowrap; font-size: 12px;
+        padding: 5px 9px; border-radius: 7px; background: #2b2b36; color: #eee; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  #seasonbtn:hover::after, #seasonbtn:focus-visible::after { opacity: 1; }
+  #seasonbtn .tw { opacity: .35; }
+  #seasonbtn.on .tw { opacity: 1; animation: twinkle 1.6s ease-in-out infinite; }
+  #seasonbtn.on .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonbtn.on .tw:nth-of-type(3) { animation-delay: -1s; }
   @keyframes twinkle { 50% { opacity: .25; } }
-  #seasonpill { position: fixed; z-index: 6; top: 10px; right: 16px; padding: 4px 12px; font-size: 12px; border-radius: 999px; box-shadow: none;
-        background: rgba(13, 10, 36, .75); border: 1px solid rgba(var(--rgb), .4); color: #eef; display: none; }
-  #seasonpill:hover { background: rgba(var(--rgb1), .35); }
   #savednote.saved { color: var(--link); min-height: 1.4em; }
   /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
   @media (min-width: 900px) {
-    #seasonpill:not([hidden]) { display: inline-flex; }
+    #seasonbtn:not([hidden]) { display: inline-flex; }
     #whobar #seasonlink { display: none; }
     main { max-width: none; margin: 0; flex-direction: row; gap: 0; padding: 0; perspective: none; }
     #side { position: relative; display: flex; flex-direction: column; flex: none; width: 280px; height: 100%; padding: 16px 12px 12px; gap: 8px;
@@ -229,7 +236,7 @@
   @keyframes spin { to { --angle: 360deg; } }
   @keyframes shine { to { background-position: -300% 0; } }
   @keyframes float { 50% { transform: translateY(-6px); } }
-  @media (prefers-reduced-motion: reduce) { #hero h2, .box, #seasonicon .tw { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #hero h2, .box, #seasonbtn .tw { animation: none !important; } }
   .note { font-size: 12px; opacity: .7; text-align: center; }
   @media (max-width: 480px) {
     h1 { font-size: 21px; }
@@ -285,10 +292,10 @@
     <button id="vclose" type="button">Close</button></div>
 </div>
 <canvas id="season" aria-hidden="true" hidden></canvas>
-<button id="seasonpill" type="button" hidden></button>
+<button id="seasonbtn" type="button" hidden></button>
 <main hidden>
  <aside id="side">
-  <header><h1>DevMate<span id="seasonicon" aria-hidden="true"></span></h1><div class="row">
+  <header><h1>DevMate</h1><div class="row">
     <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
     <button id="logout" type="button">Log out</button></div></header>
   <div id="whobar"><span id="who"></span><button id="account" type="button" class="link">Account</button>
@@ -1194,9 +1201,14 @@ function seasonFor(d) {  // 1 Dec to 6 Jan Christmas, then winter, spring, summe
 const TREE = '<svg viewBox="0 0 22 26" role="img" aria-label="Christmas tree"><path d="M11 1l2 4-2-1-2 1z" fill="#ffd166"/>'
   + '<path d="M11 3L4 12h4L2 19h6l-3 4h12l-3-4h6l-6-7h4z" fill="#1f9d55"/><rect x="9.5" y="22" width="3" height="3" fill="#8b5a2b"/>'
   + '<circle class="tw" cx="9" cy="10" r="1.2" fill="#ff5c7a"/><circle class="tw" cx="13" cy="15" r="1.2" fill="#ffd166"/><circle class="tw" cx="8" cy="18" r="1.2" fill="#6ec1ff"/></svg>';
-// Saved choice: "auto" (follow the season, but stay off if the device asks for less motion), "season" (follow the season, forced on),
-// a kind such as "snow", or "off".
-const fxOff = () => pref("fx", "auto") === "off" || (pref("fx", "auto") === "auto" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+// Two saved things: which effect ("auto" follows the season, or snow, rain, leaves, petals, glow) and whether it is on.
+// Stopping and starting never forgets the choice. Until the person decides, it is on unless the device asks for less motion.
+(() => {  // an earlier version saved "off" or "season" as the choice
+  const old = pref("fx", "auto");
+  if (old === "off") { setPref("fxon", "0"); setPref("fx", "auto"); } else if (old === "season") { setPref("fxon", "1"); setPref("fx", "auto"); }
+})();
+const fxOff = () => { const on = pref("fxon", ""); return on === "0" || (on === "" && matchMedia("(prefers-reduced-motion: reduce)").matches); };
+const THE = { snow: "the snow", rain: "the rain", leaves: "the falling leaves", petals: "the petals", glow: "the sun glow" };
 const fxEl = { canvas: $("season"), ctx: $("season").getContext("2d"), parts: [], raf: 0, last: 0, kind: "" };
 const pick = list => list[Math.floor(Math.random() * list.length)];
 function newPart(kind, first) {
@@ -1243,22 +1255,28 @@ function fxFrame(now) {
 }
 function fxApply() {
   const p = pref("fx", "auto"), season = seasonFor(new Date()), auto = SEASONS[season], manual = KINDS[p] ? p : "";
-  const kind = manual || auto.kind, [icon, label] = manual ? KINDS[manual] : [auto.icon, auto.label], off = fxOff();
+  const kind = manual || auto.kind, icon = manual ? KINDS[manual][0] : auto.icon, off = fxOff();
   cancelAnimationFrame(fxEl.raf); fxEl.raf = 0; fxEl.last = 0; fxEl.parts = [];
   fxEl.canvas.hidden = off; fxEl.ctx.clearRect(0, 0, innerWidth, innerHeight);
-  const text = off ? `${icon} ${label} off \u00b7 Start` : `${icon} ${label} \u00b7 Stop`;
-  for (const id of ["seasonpill", "seasonlink"]) { $(id).hidden = false; $(id).textContent = text; $(id).title = off ? "Turn the seasonal effect on" : "Stop the seasonal effect"; }
-  $("seasonicon").innerHTML = off ? "" : (!manual && season === "christmas" ? TREE : icon);  // a small tree at Christmas
-  $("fxpick").value = manual || (p === "off" ? "off" : "auto");
+  const tip = (off ? "Start " : "Stop ") + THE[kind];
+  const b = $("seasonbtn");
+  b.hidden = false; b.classList.toggle("on", !off); b.dataset.tip = tip; b.setAttribute("aria-label", tip); b.setAttribute("aria-pressed", String(!off));
+  b.innerHTML = !manual && season === "christmas" ? TREE : `<span class="em" aria-hidden="true">${icon}</span>`;  // a small tree at Christmas
+  const link = $("seasonlink"); link.hidden = false; link.textContent = `${icon} ${tip}`;
+  $("fxpick").value = off ? "off" : (manual || "auto");
   if (off) return;
   fxSize();
   const n = Math.min(kind === "rain" ? 160 : 110, Math.round(innerWidth * innerHeight / (kind === "rain" ? 9000 : 16000)));
   for (let i = 0; i < n; i++) fxEl.parts.push(newPart(kind, true));
   fxEl.kind = kind; fxEl.raf = requestAnimationFrame(fxFrame);
 }
-const fxToggle = () => { setPref("fx", fxOff() ? "season" : "off"); fxApply(); flashSaved(); };
-$("seasonpill").onclick = $("seasonlink").onclick = fxToggle;
-$("fxpick").onchange = () => { setPref("fx", $("fxpick").value); fxApply(); flashSaved(); };
+const fxToggle = () => { setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved(); };
+$("seasonbtn").onclick = $("seasonlink").onclick = fxToggle;
+$("fxpick").onchange = () => {  // choosing an effect turns it on; "Off" only turns it off, so the choice is kept
+  const v = $("fxpick").value;
+  if (v === "off") setPref("fxon", "0"); else { setPref("fx", v); setPref("fxon", "1"); }
+  fxApply(); flashSaved();
+};
 addEventListener("resize", () => { if (fxEl.raf) { fxSize(); } });
 let savedTimer = 0;
 function flashSaved() {
