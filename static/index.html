@@ -216,6 +216,12 @@
   .vtag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: .85; margin-bottom: 6px;
         padding: 4px 10px; border-radius: 10px; background: rgba(0, 0, 0, .18); max-width: 100%; }
   .vtag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vthumb { position: relative; width: 140px; height: 140px; border-radius: 10px; overflow: hidden; background: #07060f;
+        margin-bottom: 8px; cursor: zoom-in; border: none; padding: 0; display: block; }
+  .vthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vthumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 30px;
+        color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); pointer-events: none; }
+  #vidbig { max-width: 100%; max-height: 100%; }
   #viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgba(3, 2, 12, .97); }
   #stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
   #big { max-width: 100%; max-height: 100%; transform-origin: center; user-select: none; -webkit-user-drag: none; will-change: transform; }
@@ -301,7 +307,7 @@
   </form>
 </section>
 <div id="viewer" hidden role="dialog" aria-label="Photo viewer">
-  <div id="stage"><img id="big" alt="Your photo" draggable="false"></div>
+  <div id="stage"><img id="big" alt="Your photo" draggable="false"><video id="vidbig" controls playsinline hidden></video></div>
   <div id="vbar"><button id="zout" type="button" aria-label="Zoom out">&minus;</button>
     <button id="zreset" type="button" aria-label="Back to normal size">100%</button>
     <button id="zin" type="button" aria-label="Zoom in">+</button>
@@ -489,7 +495,7 @@ function sideSync() {
 wide.addEventListener("change", sideSync);
 const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
 
-function show(role, text, sources = [], pictures = [], files = [], actions = [], videoName = "") {
+function show(role, text, sources = [], pictures = [], files = [], actions = [], vid = null) {
   landing(false);
   const box = document.createElement("div");
   box.className = "msg " + role;
@@ -503,10 +509,15 @@ function show(role, text, sources = [], pictures = [], files = [], actions = [],
     });
     box.prepend(row);
   }
-  if (videoName) {  // so a question about "the video" still shows which one, even many messages later
-    const tag = document.createElement("div"), label = document.createElement("span");
-    tag.className = "vtag"; label.textContent = videoName; tag.append("\u{1F3AC} ", label);
-    box.prepend(tag);
+  if (vid) {  // a small, clickable still of the video, so a question about "it" still shows and plays which one
+    const thumb = document.createElement("button");
+    thumb.type = "button"; thumb.className = "vthumb"; thumb.title = "Click to play " + vid.name;
+    thumb.dataset.play = vid.play || ""; thumb.dataset.name = vid.name;
+    if (vid.poster) { const img = document.createElement("img"); img.src = vid.poster; img.alt = vid.name; thumb.append(img); }
+    else thumb.style.display = "flex", thumb.style.alignItems = "center", thumb.style.justifyContent = "center";
+    const play = document.createElement("span"); play.className = "play"; play.textContent = "\u25b6"; play.setAttribute("aria-hidden", "true");
+    thumb.append(play);
+    box.prepend(thumb);
   }
   $("chat").append(box);
   $("chat").scrollTop = $("chat").scrollHeight;
@@ -906,8 +917,8 @@ $("form").onsubmit = async event => {
   const sent = photos.splice(0), sentVideo = video; video = null; drawTray();  // the photos and video leave the tray with this message
   const message = typed || (sentVideo && !sent.length ? "Please tell me what this video is about and what is said in it."
     : sent.length > 1 ? "Please look at these photos." : "Please look at this photo.");
-  show("human", message, [], sent.map(p => p.url), [], [], sentVideo ? sentVideo.name : lastVideoName);
-  if (sentVideo) lastVideoName = sentVideo.name;  // a later message in the same chat still names the video it is about
+  show("human", message, [], sent.map(p => p.url), [], [], sentVideo || (lastVideoName && { name: lastVideoName, play: lastVideoPlay, poster: lastVideoPoster }));
+  if (sentVideo) { lastVideoName = sentVideo.name; lastVideoPlay = sentVideo.play; lastVideoPoster = sentVideo.poster; }  // a later message in the same chat still names and can replay the video it is about
   const box = show("ai", "Thinking...");
   window.thinking = true; stopper = new AbortController();
   $("send").textContent = "Stop";
@@ -965,7 +976,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("p
 function openChat(id) {
   if (window.thinking) return;
   session = id; save();
-  lastVideoName = "";  // a different chat may be about a different video, or none
+  lastVideoName = ""; lastVideoPlay = ""; lastVideoPoster = "";  // a different chat may be about a different video, or none
   closeLists();
   if (wide.matches) hideOthers("");  // the sidebar stays, so a panel must not hide the chat you picked
   panelState();
@@ -1337,15 +1348,15 @@ $("list").onclick = () => {
 const CODE = /\.(py|js|ts|java|c|cpp|html|css)$/i;  // these go into the code box; the rest are uploaded
 const photos = [];  // pictures waiting to go with the next message: { url (to show), data (to send) }
 const MAX_PHOTOS = 3;
-let video = null;  // a video waiting to be asked about: { name }. The server keeps it for a short while.
-let lastVideoName = "";  // so a later question in the same chat still shows which video it is about, without re-attaching
+let video = null;  // a video waiting to be asked about: { name, poster (a small still frame), play (a URL that plays it in this tab) }. The server keeps the bytes for a short while, for Gemini.
+let lastVideoName = "", lastVideoPlay = "", lastVideoPoster = "";  // so a later question in the same chat still shows and can replay which video it is about, without re-attaching
 function drawTray() {
   $("tray").replaceChildren(); $("tray").hidden = !photos.length && !video;
   if (video) {
     const chip = document.createElement("div"), label = document.createElement("span"), x = document.createElement("button");
     chip.className = "vchip"; label.textContent = "\u{1F3AC} " + video.name;
     x.type = "button"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Remove this video"); x.title = "Remove";
-    x.onclick = () => { video = null; lastVideoName = ""; drawTray(); api("/video/clear", {}).catch(() => {}); };
+    x.onclick = () => { if (video.play) URL.revokeObjectURL(video.play); video = null; lastVideoName = ""; drawTray(); api("/video/clear", {}).catch(() => {}); };
     chip.append(label, x); $("tray").append(chip);
   }
   photos.forEach((photo, i) => {
@@ -1384,6 +1395,25 @@ async function addPhoto(file) {
   } catch (error) { show("ai error", "Could not read that picture. Try a PNG, JPEG or WebP photo."); }
 }
 const VIDEO = /\.(mp4|mov|m4v|webm)$/i, MAX_VIDEO = 14_000_000;
+// A still picture from partway through the video, so the attached clip looks like something, not just a name.
+function poster(file) {
+  return new Promise(resolve => {
+    const vid = document.createElement("video"), play = URL.createObjectURL(file);
+    vid.muted = true; vid.playsInline = true; vid.preload = "metadata"; vid.src = play;
+    const give = img => resolve({ poster: img, play });
+    vid.onloadedmetadata = () => { vid.currentTime = Math.min(0.3, (vid.duration || 1) / 2); };
+    vid.onseeked = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = vid.videoWidth || 160; canvas.height = vid.videoHeight || 160;
+        canvas.getContext("2d").drawImage(vid, 0, 0, canvas.width, canvas.height);
+        give(canvas.toDataURL("image/jpeg", 0.8));
+      } catch (error) { give(""); }  // a format the browser cannot draw: still playable, just no still frame
+    };
+    vid.onerror = () => give("");
+    setTimeout(() => give(""), 4000);  // never leave the attach button stuck on a broken file
+  });
+}
 async function addVideo(file) {
   if (file.size > MAX_VIDEO) {
     show("ai error", "That video is over 14 MB (about a minute). Trim it or save it at lower quality, then attach it again.");
@@ -1391,8 +1421,8 @@ async function addVideo(file) {
   }
   const note = show("ai", `Adding ${file.name.slice(0, 50)}...`);
   try {
-    const data = await sendFile(file, "/video");
-    video = { name: data.name }; drawTray(); note.remove();
+    const [data, pic] = await Promise.all([sendFile(file, "/video"), poster(file)]);
+    video = { name: data.name, poster: pic.poster, play: pic.play }; drawTray(); note.remove();
     $("message").focus();
   } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
 }
@@ -1507,7 +1537,7 @@ composer.addEventListener("drop", async e => {
 // Photo viewer: click a photo to see it large. Zoom with the buttons, the mouse wheel, double-click or
 // double-tap, or by pinching. Drag to move around a zoomed photo. Esc, Close or a click outside closes it.
 const view = { scale: 1, x: 0, y: 0 }, pointers = new Map();
-const stage = $("stage"), big = $("big");
+const stage = $("stage"), big = $("big"), vidbig = $("vidbig");
 let pinch = 0, moved = false, lastTap = [0, 0, 0];
 function paint() {
   if (view.scale <= 1) { view.x = view.y = 0; }
@@ -1528,15 +1558,30 @@ function zoomTo(next, px = 0, py = 0) {
   view.scale = next; paint();
 }
 function fromMiddle(x, y) { const r = stage.getBoundingClientRect(); return [x - r.left - r.width / 2, y - r.top - r.height / 2]; }
+function setZoomBar(on) { ["zout", "zreset", "zin"].forEach(id => $(id).hidden = !on); }  // the Close button in #vbar always stays
 function openViewer(src) {
+  big.hidden = false; vidbig.hidden = true;
   big.src = src; view.scale = 1; view.x = view.y = 0; pointers.clear();
-  $("viewer").hidden = false; paint(); $("vclose").focus();
+  setZoomBar(true); $("viewer").hidden = false; paint(); $("vclose").focus();
 }
-function closeViewer() { $("viewer").hidden = true; big.removeAttribute("src"); pointers.clear(); pinch = 0; }
+// name: just for the dialog's label; a video with no playable copy (the tab was reloaded) says so instead of opening empty.
+function openVideoViewer(src, name) {
+  if (!src) { show("ai error", "That video is only remembered while this page stays open. Attach it again to watch it."); return; }
+  big.hidden = true; vidbig.hidden = false; vidbig.src = src;
+  $("viewer").setAttribute("aria-label", name || "Video"); setZoomBar(false);
+  $("viewer").hidden = false; vidbig.currentTime = 0; vidbig.play().catch(() => {}); $("vclose").focus();
+}
+function closeViewer() {
+  $("viewer").hidden = true; big.removeAttribute("src"); big.hidden = false; pointers.clear(); pinch = 0;
+  vidbig.pause(); vidbig.removeAttribute("src"); vidbig.load(); vidbig.hidden = true;
+  $("viewer").setAttribute("aria-label", "Photo viewer");
+}
 big.onload = paint;
 document.addEventListener("click", e => {
   const img = e.target.closest(".photos img, .thumb img");
   if (img) openViewer(img.src);
+  const thumb = e.target.closest(".vthumb");
+  if (thumb) openVideoViewer(thumb.dataset.play, thumb.dataset.name);
 });
 stage.addEventListener("wheel", e => {
   e.preventDefault();
