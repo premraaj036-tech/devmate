@@ -994,33 +994,56 @@ function voiceCommand(said) {
     const opt = words.filter(w => !skip.has(w)).map(wantLang).find(Boolean);
     if (opt) { openPanel("settings"); setLang(opt); return true; }
   }
-  const effect = ["snow", "rain", "leaves", "petals", "glow"].find(has);
+  // "rainy", "snowy" and so on count too, since that is how most people actually ask for the effect.
+  const EFFECT_WORDS = { snow: "snow", snowy: "snow", rain: "rain", rainy: "rain", leaves: "leaves", leaf: "leaves",
+    petals: "petals", petal: "petals", glow: "glow", sun: "glow", sunny: "glow" };
+  const effect = words.map(w => EFFECT_WORDS[w]).find(Boolean);
   if (any("stop", "band") && (effect || any("season", "seasons", "effect", "effects"))) {
     if (!fxOff()) fxToggle();
     return true;
   }
   if (any("start", "on", "chalu") && effect) { setFx(effect); return true; }
+  // "change/set the (seasonal) effect to rain": needs the season/effect word too, so an ordinary sentence
+  // that merely mentions rain or the weather (not DevMate's own setting) is never mistaken for a command.
+  if (any("change", "set", "switch") && effect && any("season", "seasons", "effect", "effects")) { setFx(effect); return true; }
   if (any("start", "on", "chalu") && any("season", "seasons", "effect", "effects", "automatic")) { setFx("auto"); return true; }
   return false;
 }
-// Voice typing, only in browsers that have it.
+// Voice typing, only in browsers that have it. One tap on Mic keeps listening for several things in a
+// row (commands or questions, one after another); it only stops by itself after this many seconds of
+// nobody saying anything, or when Mic is tapped again. window.MIC_SILENCE_MS lets a test shorten this.
+const SILENCE_MS = window.MIC_SILENCE_MS || 35000;
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Speech) {
   const ear = new Speech();
-  ear.lang = "en-IN";
-  let listening = false;
+  ear.lang = "en-IN"; ear.continuous = true; ear.interimResults = false;
+  let listening = false, hush = null;
+  const arm = () => { clearTimeout(hush); hush = setTimeout(() => { listening = false; try { ear.stop(); } catch (error) { /* already stopped */ } }, SILENCE_MS); };
   $("mic").hidden = false;
-  $("mic").onclick = () => listening ? ear.stop() : ear.start();
-  ear.onstart = () => { listening = true; $("mic").textContent = "Listening..."; };
-  ear.onend = () => { listening = false; $("mic").textContent = "Mic"; };
-  ear.onresult = e => {
-    const said = e.results[0][0].transcript;
-    if (window.thinking || voiceCommand(said)) return;  // a known command runs itself; nothing is sent to the AI for it
-    $("message").value = ($("message").value + " " + said).trim().slice(0, 2000);
-    grow();
-    if (!window.thinking) $("form").requestSubmit();  // speaking it is enough; no tap on Send needed
+  $("mic").onclick = () => {
+    if (listening) { listening = false; clearTimeout(hush); try { ear.stop(); } catch (error) { /* already stopped */ } }
+    else { listening = true; arm(); try { ear.start(); } catch (error) { /* a click while it is still closing: wait for onend */ } }
   };
-  ear.onerror = e => { if (e.error === "not-allowed") show("ai error", "Allow the microphone to use voice typing."); };
+  ear.onstart = () => { $("mic").textContent = "Listening..."; };
+  ear.onend = () => {
+    if (listening) { try { ear.start(); } catch (error) { listening = false; $("mic").textContent = "Mic"; } }  // one utterance ended; still within the window
+    else { $("mic").textContent = "Mic"; clearTimeout(hush); }
+  };
+  ear.onresult = e => {
+    arm();  // heard something, so the silence window starts over
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (!e.results[i].isFinal) continue;
+      const said = e.results[i][0].transcript;
+      if (window.thinking || voiceCommand(said)) continue;  // a known command runs itself; nothing is sent to the AI for it
+      $("message").value = ($("message").value + " " + said).trim().slice(0, 2000);
+      grow();
+      if (!window.thinking) $("form").requestSubmit();  // speaking it is enough; no tap on Send needed
+    }
+  };
+  ear.onerror = e => {
+    if (e.error === "not-allowed") { listening = false; clearTimeout(hush); show("ai error", "Allow the microphone to use voice typing."); }
+    // "no-speech" and similar just end this utterance; onend decides whether to keep listening
+  };
 }
 // The box grows as you type (up to 40% of the screen) and then scrolls.
 window.grow = () => {
