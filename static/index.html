@@ -209,6 +209,10 @@
   .photos img { max-width: 140px; max-height: 140px; border-radius: 10px; object-fit: cover; }
   .photonote { font-size: 12px; opacity: .7; margin-bottom: 6px; }
   .photos img, .thumb img { cursor: zoom-in; }
+  .vchip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 6px 6px 12px; border-radius: 12px; font-size: 13px;
+        background: rgba(var(--rgb1), .22); border: 1px solid rgba(var(--rgb), .35); }
+  .vchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  .vchip button { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 14px; line-height: 1; box-shadow: none; background: rgba(0, 0, 0, .45); }
   #viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgba(3, 2, 12, .97); }
   #stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
   #big { max-width: 100%; max-height: 100%; transform-origin: center; user-select: none; -webkit-user-drag: none; will-change: transform; }
@@ -441,7 +445,7 @@
     <div id="tray" hidden></div>
     <div class="row">
       <button type="button" id="attachbtn" aria-haspopup="true">+ Attach</button>
-      <input id="attach" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,.pptx,image/*" hidden>
+      <input id="attach" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,.pptx,.mp4,.mov,.webm,image/*,video/*" hidden>
       <input id="folder" type="file" webkitdirectory hidden>
       <div id="attachmenu" hidden role="menu">
         <button type="button" id="pickfiles" role="menuitem">Files</button>
@@ -452,7 +456,7 @@
       <button id="send">Send</button>
     </div>
     </div>
-    <p class="note">Your questions, code, photos, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
+    <p class="note">Your questions, code, photos, videos, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
   </form>
  </div>
 </main>
@@ -890,9 +894,10 @@ $("send").onclick = event => {
 $("form").onsubmit = async event => {
   event.preventDefault();
   const typed = $("message").value.trim();
-  if ((!typed && !photos.length) || window.thinking) return;
-  const sent = photos.splice(0); drawTray();  // the photos leave the tray with this message
-  const message = typed || (sent.length > 1 ? "Please look at these photos." : "Please look at this photo.");
+  if ((!typed && !photos.length && !video) || window.thinking) return;
+  const sent = photos.splice(0), sentVideo = video; video = null; drawTray();  // the photos and video leave the tray with this message
+  const message = typed || (sentVideo && !sent.length ? "Please tell me what this video is about and what is said in it."
+    : sent.length > 1 ? "Please look at these photos." : "Please look at this photo.");
   show("human", message, [], sent.map(p => p.url));
   const box = show("ai", "Thinking...");
   window.thinking = true; stopper = new AbortController();
@@ -906,7 +911,7 @@ $("form").onsubmit = async event => {
       box.append(box.textContent ? "\n(Stopped)" : "(Stopped)");
     } else {
       box.className = "msg ai error"; box.textContent = error.message;
-      $("message").value = typed; photos.push(...sent); drawTray(); grow();  // so you can try again
+      $("message").value = typed; photos.push(...sent); video = sentVideo; drawTray(); grow();  // so you can try again
     }
   }
   window.thinking = false; $("send").textContent = "Send";
@@ -1322,8 +1327,16 @@ $("list").onclick = () => {
 const CODE = /\.(py|js|ts|java|c|cpp|html|css)$/i;  // these go into the code box; the rest are uploaded
 const photos = [];  // pictures waiting to go with the next message: { url (to show), data (to send) }
 const MAX_PHOTOS = 3;
+let video = null;  // a video waiting to be asked about: { name }. The server keeps it for a short while.
 function drawTray() {
-  $("tray").replaceChildren(); $("tray").hidden = !photos.length;
+  $("tray").replaceChildren(); $("tray").hidden = !photos.length && !video;
+  if (video) {
+    const chip = document.createElement("div"), label = document.createElement("span"), x = document.createElement("button");
+    chip.className = "vchip"; label.textContent = "\u{1F3AC} " + video.name;
+    x.type = "button"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Remove this video"); x.title = "Remove";
+    x.onclick = () => { video = null; drawTray(); api("/video/clear", {}).catch(() => {}); };
+    chip.append(label, x); $("tray").append(chip);
+  }
   photos.forEach((photo, i) => {
     const wrap = document.createElement("div"), img = document.createElement("img"), x = document.createElement("button");
     wrap.className = "thumb"; img.src = photo.url; img.alt = "Photo " + (i + 1); img.title = "Click to see it large";
@@ -1359,9 +1372,22 @@ async function addPhoto(file) {
     photos.push({ url, data: url.split(",")[1] }); drawTray();
   } catch (error) { show("ai error", "Could not read that picture. Try a PNG, JPEG or WebP photo."); }
 }
-async function sendFile(file) {
+const VIDEO = /\.(mp4|mov|m4v|webm)$/i, MAX_VIDEO = 14_000_000;
+async function addVideo(file) {
+  if (file.size > MAX_VIDEO) {
+    show("ai error", "That video is over 14 MB (about a minute). Trim it or save it at lower quality, then attach it again.");
+    return;
+  }
+  const note = show("ai", `Adding ${file.name.slice(0, 50)}...`);
+  try {
+    const data = await sendFile(file, "/video");
+    video = { name: data.name }; drawTray(); note.remove();
+    $("message").focus();
+  } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
+}
+async function sendFile(file, path = "/upload") {
   const form = new FormData(); form.append("file", file);
-  const reply = await fetch("/upload", { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
+  const reply = await fetch(path, { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
   if (reply.status === 401) askLogin();
   const data = await reply.json().catch(() => ({}));
   if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not upload that file.");
@@ -1370,6 +1396,7 @@ async function sendFile(file) {
 async function takeFile(file) {
   if (!file) return;
   if (file.type.startsWith("image/")) return addPhoto(file);  // pictures go with your next message
+  if (file.type.startsWith("video/") || VIDEO.test(file.name)) return addVideo(file);  // so does one video
   if (window.thinking) return;
   if (CODE.test(file.name)) {
     const text = await file.text();
