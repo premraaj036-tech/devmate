@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DevMate</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="var(--bg1)">
+<style>
+  :root { --c1: #7c5cff; --c2: #16b8d9; --c3: #2b2170; --bg1: #1b1446; --bg2: #05040f; --link: #9ee9ff;
+          --rgb: 160, 150, 255; --rgb1: 124, 92, 255; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; color: #eef; height: 100vh; height: 100dvh; overflow: hidden;
+         background: radial-gradient(circle at 50% 20%, var(--bg1), var(--bg2) 70%); }
+  canvas { position: fixed; inset: 0; z-index: 0; }
+  main { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%;
+         max-width: 820px; margin: auto; gap: 10px;
+         padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); perspective: 900px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 26px; letter-spacing: 1px; text-shadow: 0 2px 0 #5b4bd6, 0 4px 0 #35288f, 0 10px 24px #000; }
+  button, .file { font: inherit; color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2));
+         border: 0; border-radius: 12px; padding: 10px 16px; cursor: pointer; box-shadow: 0 4px 0 var(--c3); }
+  button, .file { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
+  button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--c3); }
+  button:disabled { opacity: .5; }
+  #rolebar { font-size: 12px; opacity: .85; padding: 2px 6px 6px; }
+  #rolebar select { font: inherit; color: #fff; background: #1d1650; border: 1px solid rgba(190, 170, 255, .5); border-radius: 8px; padding: 2px 6px; }
+  #attachmenu { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px;
+    background: #1d1650; border: 1px solid rgba(190, 170, 255, .5); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+  #attachmenu[hidden] { display: none; }
+  #chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
+  .rate { display: flex; gap: 6px; align-items: center; font-size: 13px; opacity: .85; margin: -4px 0 0 6px; }
+  .rate button { padding: 2px 10px; font-size: 14px; background: rgba(255,255,255,.08); box-shadow: none; border: 1px solid rgba(160,150,255,.3); }
+  .msg { font-size: var(--fs, inherit); max-width: 92%; padding: 12px 14px; border-radius: 16px; line-height: 1.5; white-space: pre-wrap;
+         overflow-wrap: anywhere; background: rgba(30, 26, 70, .82); border: 1px solid rgba(var(--rgb), .3);
+         box-shadow: 0 12px 28px rgba(0, 0, 0, .45); animation: in .35s ease-out; }
+  .human { align-self: flex-end; background: rgba(70, 52, 170, .88); }
+  .error { border-color: #ff7a90; }
+  pre { background: #07060f; border-radius: 10px; padding: 10px; margin: 8px 0; overflow-x: auto;
+        white-space: pre; font-size: 13px; }
+  .copy { font-size: 13px; padding: 6px 12px; }
+  @keyframes in { from { opacity: 0; transform: translateY(14px) rotateX(-18deg); } }
+  form { display: flex; flex-direction: column; gap: 8px; }
+  textarea, input { text-align: left; width: 100%; font: inherit; font-size: 16px; color: #eef; resize: none;
+        background: rgba(12, 10, 32, .88); border: 1px solid rgba(var(--rgb), .4); border-radius: 12px; padding: 10px 12px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  [hidden] { display: none !important; }
+  #auth { position: relative; z-index: 1; height: 100%; overflow-y: auto; display: flex; padding: 16px; }
+  #login, #forgot, #reset { margin: auto; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 12px; text-align: center;
+        padding: 26px 20px; border-radius: 22px; border: 2px solid rgba(var(--rgb), .4); background: rgba(13, 10, 36, .9);
+        box-shadow: 0 24px 60px rgba(110, 80, 255, .35), 0 8px 0 rgba(30, 20, 90, .9); animation: in .4s ease-out; }
+  #gbutton { display: flex; justify-content: center; }
+  .note a { color: var(--link); }
+  #whobar { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+  #whobar a { color: var(--link); }
+  #whobar .link { font-size: 12px; padding: 2px; }
+  #acct, #fb { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; padding: 14px;
+        border-radius: 16px; border: 1px solid rgba(var(--rgb), .35); background: rgba(13, 10, 36, .92); font-size: 14px; }
+  #acct h3, #fb h3 { font-size: 15px; }
+  #acct .note, #fb .note { text-align: left; }
+  #stars { display: flex; gap: 6px; }
+  #stars button { font-size: 26px; line-height: 1; padding: 2px 6px; background: none; box-shadow: none; color: #5b5690; }
+  #stars button.on { color: #ffd166; }
+  #stars button { font-size: 32px; cursor: pointer; transition: transform .1s; }
+  #stars:hover button { color: #ffd166; } #stars button:hover ~ button { color: #5b5690 !important; } #stars button:hover { transform: scale(1.15); }
+  #stars.need { animation: shake .4s; } #stars.need button:not(.on) { color: #ff9d6b; }
+  #fbnote.warn { color: #ffb38a; font-weight: 600; font-size: 14px; }
+  @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+  #fb textarea { width: 100%; resize: vertical; }
+  .danger { background: linear-gradient(135deg, #ff5c7a, #c2185b); box-shadow: 0 4px 0 #6b1030; }
+  .link { background: none; box-shadow: none; color: var(--link); padding: 4px; }
+  #who { opacity: .7; }
+  #chats { max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+  #docs { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px; font-size: 14px; }
+  #docs h3 { font-size: 14px; opacity: .75; font-weight: 600; }
+  #docs .row span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; align-self: center; }
+  #chats .row button:first-child { flex: 1; justify-content: flex-start; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  /* 3D search box */
+  #hero { display: none; text-align: center; }
+  #hero h2 { font-size: clamp(28px, 7vw, 46px); line-height: 1.15; margin-bottom: 8px;
+        background: linear-gradient(90deg, #fff, #9d86ff, #3fe0ff, #fff); background-size: 300% 100%;
+        -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; }
+  #hero p { opacity: .75; }
+  main.landing { justify-content: center; }
+  main.landing header { position: absolute; left: 12px; right: 12px; top: 12px; }
+  main.landing.panel { justify-content: flex-start; }  /* a panel is open: do not centre, or it slides under the header */
+  main.landing.panel header { position: static; }
+  main.landing.panel #hero { display: none; }
+  /* thin scrollbars in the page's own colours instead of the browser's white ones */
+  * { scrollbar-width: thin; scrollbar-color: rgba(var(--rgb), .45) transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(var(--rgb), .45); border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(190, 180, 255, .7); }
+  ::-webkit-scrollbar-button { display: none; }
+  #side, #work { display: contents; }  /* phones and narrow windows: exactly as before */
+  main.landing #chat { display: none; }
+  main.landing #hero { display: block; margin-bottom: 14px; }
+
+  #userchip, #usermenu, #chatsearch { display: none; }
+  /* a small close button in the corner of every panel; it stays in view while the panel scrolls */
+  .x { position: sticky; top: 0; align-self: flex-end; flex: none; width: 30px; height: 30px; margin: 0 0 -38px; padding: 0; z-index: 3;
+        border-radius: 50%; font-size: 14px; line-height: 1; color: #dde; background: rgba(var(--rgb1), .35); box-shadow: none; border: 1px solid rgba(var(--rgb), .4); }
+  .x:hover { background: rgba(var(--rgb1), .7); color: #fff; }
+  #settings, #help { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; padding: 14px;
+        border-radius: 16px; border: 1px solid rgba(var(--rgb), .35); background: rgba(13, 10, 36, .92); font-size: 14px; }
+  #settings h3, #help h3 { font-size: 15px; }
+  #settings .note, #help .note { text-align: left; }
+  #themes { display: flex; gap: 10px; flex-wrap: wrap; }
+  #themes button { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid transparent; box-shadow: none; }
+  #themes button[aria-checked="true"] { border-color: #fff; }
+  .seg { display: flex; gap: 8px; }
+  .seg button { background: rgba(var(--rgb), .2); box-shadow: none; border: 1px solid rgba(var(--rgb), .4); }
+  .seg button[aria-checked="true"] { background: linear-gradient(135deg, var(--c1), var(--c2)); border-color: #fff; }
+  #langpick, #fxpick { font: inherit; color: #eef; background: rgba(12, 10, 32, .88); border: 1px solid rgba(var(--rgb), .4); border-radius: 12px; padding: 10px; }
+  .helplist { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .btnlink { display: inline-flex; align-self: flex-start; color: #fff; background: linear-gradient(135deg, var(--c1), var(--c2)); border-radius: 12px; padding: 10px 16px; text-decoration: none; box-shadow: 0 4px 0 var(--c3); }
+  #season { z-index: 5; pointer-events: none; }
+  /* one small round button at the top right: lit when the effect runs, dim when stopped; the words show on hover */
+  #seasonbtn { position: fixed; z-index: 6; top: 10px; right: 16px; width: 36px; height: 36px; padding: 0; border-radius: 10px;
+        box-shadow: none; background: rgba(13, 10, 36, .55); border: 1px solid rgba(var(--rgb), .3); display: none;
+        align-items: center; justify-content: center; font-size: 19px; line-height: 1; }
+  #seasonbtn:hover { background: rgba(var(--rgb1), .3); }
+  #seasonbtn.on { border-color: rgba(255, 255, 255, .85); }
+  #seasonbtn:not(.on) svg, #seasonbtn:not(.on) .em { filter: grayscale(1); opacity: .5; }
+  #seasonbtn svg { width: 18px; height: 22px; display: block; }
+  #seasonbtn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0; white-space: nowrap; font-size: 12px;
+        padding: 5px 9px; border-radius: 7px; background: #2b2b36; color: #eee; opacity: 0; pointer-events: none; transition: opacity .12s; }
+  #seasonbtn:hover::after, #seasonbtn:focus-visible::after { opacity: 1; }
+  #seasonbtn .tw { opacity: .35; }
+  #seasonbtn.on .tw { opacity: 1; animation: twinkle 1.6s ease-in-out infinite; }
+  #seasonbtn.on .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonbtn.on .tw:nth-of-type(3) { animation-delay: -1s; }
+  @keyframes twinkle { 50% { opacity: .25; } }
+  #savednote.saved { color: var(--link); min-height: 1.4em; }
+  /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
+  @media (min-width: 900px) {
+    #seasonbtn:not([hidden]) { display: inline-flex; }
+    #whobar #seasonlink { display: none; }
+    main { max-width: none; margin: 0; flex-direction: row; gap: 0; padding: 0; perspective: none; }
+    #side { position: relative; display: flex; flex-direction: column; flex: none; width: 280px; height: 100%; padding: 16px 12px 12px; gap: 8px;
+            background: rgba(7, 5, 22, .8); border-right: 1px solid rgba(var(--rgb), .18); overflow: hidden; }
+    #work { display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; padding: 0 0 18px; gap: 10px; perspective: 900px; }
+    #side header, #side header .row { display: contents; }
+    #side h1 { order: 0; font-size: 24px; padding: 2px 6px 8px; }
+    #list { display: none; }
+    #new { order: 1; width: 100%; }
+    #new::before { content: "+"; margin-right: 8px; font-weight: 700; }
+    #chatsearch { order: 2; display: block; padding: 9px 12px; font-size: 14px; border-radius: 10px; }
+    #chats { order: 3; display: flex; flex: 1; min-height: 0; max-height: none; overflow-y: auto; gap: 2px; padding: 4px 0; }
+    #chats { font-size: 13px; color: rgba(238, 238, 255, .6); }
+    #chats::before { content: "Recent chats"; font-size: 12px; opacity: .6; padding: 6px 8px 4px; }
+    #chats .row { gap: 2px; border-radius: 10px; }
+    #chats .row:hover, #chats .row:focus-within { background: rgba(var(--rgb1), .18); }
+    #chats .row.active { background: rgba(var(--rgb1), .32); }
+    #chats .row button { background: none; box-shadow: none; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+    #chats .row button:last-child { opacity: 0; font-size: 12px; color: #ffb3c0; }
+    #chats .row:hover button:last-child, #chats .row:focus-within button:last-child { opacity: 1; }
+    #docs { order: 4; display: flex; max-height: 26vh; padding: 4px 6px; font-size: 13px; border-top: 1px solid rgba(var(--rgb), .18); }
+    #docs .row button { padding: 4px 8px; font-size: 12px; }
+    #whobar, #logout { display: none; }  /* these now live in the menu under your name */
+    #userchip { order: 6; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px;
+                background: none; box-shadow: none; border-top: 1px solid rgba(var(--rgb), .18); border-radius: 0 0 12px 12px; text-align: left; }
+    #userchip:hover, #userchip[aria-expanded="true"] { background: rgba(var(--rgb1), .22); }
+    #userchip .av { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+                    background: linear-gradient(135deg, var(--c1), var(--c2)); }
+    #userchip #chipname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #usermenu { position: absolute; left: 10px; right: 10px; bottom: 62px; z-index: 20; flex-direction: column; gap: 2px; padding: 8px;
+                border-radius: 14px; background: #1d1650; border: 1px solid rgba(var(--rgb), .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .55); }
+    #usermenu:not([hidden]) { display: flex; }
+    #usermenu .mhead { font-size: 13px; opacity: .7; padding: 6px 10px 8px; overflow: hidden; text-overflow: ellipsis; }
+    #usermenu button, #usermenu a { display: block; width: 100%; text-align: left; background: none; box-shadow: none; border-radius: 8px;
+                padding: 9px 10px; color: #eef; font-size: 14px; text-decoration: none; }
+    #usermenu button:hover, #usermenu a:hover, #usermenu button:focus-visible, #usermenu a:focus-visible { background: rgba(var(--rgb1), .3); }
+    #usermenu hr { border: 0; border-top: 1px solid rgba(var(--rgb), .25); margin: 4px 2px; }
+    main.landing header { position: static; }
+    main.landing #work { justify-content: center; }
+    main.landing.panel #work { justify-content: flex-start; }
+    #work > #acct, #work > #fb, #work > #settings, #work > #help, #work > #form, #work > #hero { width: min(780px, calc(100% - 48px)); margin-left: auto; margin-right: auto; }
+    #work > #acct, #work > #fb, #work > #settings, #work > #help { margin-top: 14px; }
+    #chat { padding: 18px max(24px, calc((100% - 780px) / 2)); gap: 18px; }
+    .msg { font-size: var(--fs, 17px); line-height: 1.65; }
+    .msg:not(.human):not(.error) { max-width: 100%; padding: 2px 0; background: none; border: 0; box-shadow: none; }
+    .human { max-width: 80%; border-radius: 18px; }
+    .rate { margin-left: 0; }
+    textarea, input { font-size: 17px; }
+    #hero h2 { font-size: clamp(34px, 4vw, 52px); }
+    #hero p { font-size: 18px; }
+  }
+  @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  .box { border: 2px solid transparent; border-radius: 22px; padding: 10px; transform-style: preserve-3d;
+        transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .15s ease-out;
+        background: linear-gradient(#0d0a24, #0d0a24) padding-box,
+                    conic-gradient(from var(--angle), var(--c1), #16e0ff, #ff5cc8, var(--c1)) border-box;
+        box-shadow: 0 24px 60px rgba(110, 80, 255, .35), 0 8px 0 rgba(30, 20, 90, .9); animation: spin 5s linear infinite; }
+  .box .row { transform: translateZ(24px); }
+  main.landing .box .row { flex-wrap: wrap; }
+  main.landing .box textarea#message { order: -1; flex: 1 1 100%; min-height: 64px; }
+  main.landing #send { margin-left: auto; }
+  .box textarea#message { border: 0; background: transparent; outline: 0; min-height: 44px; }
+  #tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 4px 10px; }
+  .thumb { position: relative; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: #07060f;
+        border: 1px solid rgba(var(--rgb), .5); animation: in .25s ease-out; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb button { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+        font-size: 15px; line-height: 1; background: rgba(0, 0, 0, .75); box-shadow: none; }
+  .photos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .photos img { max-width: 140px; max-height: 140px; border-radius: 10px; object-fit: cover; }
+  .photonote { font-size: 12px; opacity: .7; margin-bottom: 6px; }
+  .photos img, .thumb img { cursor: zoom-in; }
+  .vchip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 6px 6px 12px; border-radius: 12px; font-size: 13px;
+        background: rgba(var(--rgb1), .22); border: 1px solid rgba(var(--rgb), .35); }
+  .vchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+  .vchip button { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 14px; line-height: 1; box-shadow: none; background: rgba(0, 0, 0, .45); }
+  .vtag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: .85; margin-bottom: 6px;
+        padding: 4px 10px; border-radius: 10px; background: rgba(0, 0, 0, .18); max-width: 100%; }
+  .vtag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vthumb { position: relative; width: 140px; height: 140px; border-radius: 10px; overflow: hidden; background: #07060f;
+        margin-bottom: 8px; cursor: zoom-in; border: none; padding: 0; display: block; }
+  .vthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vthumb .play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 30px;
+        color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); pointer-events: none; }
+  #vidbig { max-width: 100%; max-height: 100%; }
+  #viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgba(3, 2, 12, .97); }
+  #stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; display: flex; align-items: center; justify-content: center; }
+  #big { max-width: 100%; max-height: 100%; transform-origin: center; user-select: none; -webkit-user-drag: none; will-change: transform; }
+  #vbar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #vbar button { min-width: 48px; }
+  .box.drop { outline: 2px dashed var(--link); outline-offset: 2px; }
+  .card { margin-top: 10px; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(190, 170, 255, .5); font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+  .cardtitle { font-weight: 600; margin-bottom: 4px; }
+  .cardbody { white-space: pre-wrap; margin: 6px 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, .3); }
+  .cardline { opacity: .9; font-size: 13px; }
+  .cardstate { font-size: 13px; opacity: .9; }
+  .cardbuttons { display: flex; gap: 8px; margin-top: 6px; }
+  .cardbuttons button { padding: 8px 14px; font-size: 14px; }
+  .made { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .made button { font-size: 13px; padding: 8px 12px; border-radius: 10px; cursor: pointer; color: #fff;
+    background: rgba(var(--rgb1), .35); border: 1px solid rgba(190, 170, 255, .6); text-align: left; }
+  .made button:disabled { opacity: .6; }
+  .cmpwrap { overflow-x: auto; margin: 8px 0; }
+  .cmp { border-collapse: collapse; font-size: 13px; width: 100%; }
+  .cmpwrap.cards .cmp, .cmpwrap.cards .cmp tbody { display: block; width: 100%; }  /* does not fit as a table: one card per product */
+  .cmpwrap.cards .cmp tr.hd { display: none; }
+  .cmpwrap.cards .cmp tr { display: block; margin: 0 0 10px; padding: 8px 12px; border: 1px solid rgba(var(--rgb), .35); border-radius: 12px; background: rgba(40, 32, 96, .55); }
+  .cmpwrap.cards .cmp td { display: block; border: 0; padding: 3px 0; min-width: 0; max-width: none; }
+  .cmpwrap.cards .cmp td::before { content: attr(data-label) ": "; font-weight: 600; color: #b9b3ff; }
+  .cmpwrap.cards .cmp td:first-child { font-weight: 600; padding-bottom: 6px; }
+  .cmpwrap.cards .cmp td:first-child::before { content: none; }
+  .cmp th, .cmp td { border: 1px solid rgba(var(--rgb), .35); padding: 6px 10px; text-align: left; vertical-align: top; min-width: 70px; max-width: 230px; white-space: normal; overflow-wrap: break-word; }
+  .cmp th { background: rgba(80, 70, 180, .35); }
+  a.inl { color: var(--link); text-decoration: underline; word-break: break-word; }
+  .sources { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .sources a { color: var(--link); font-size: 13px; border: 1px solid rgba(158, 233, 255, .35); border-radius: 10px;
+        padding: 5px 9px; text-decoration: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  @keyframes spin { to { --angle: 360deg; } }
+  @keyframes shine { to { background-position: -300% 0; } }
+  @keyframes float { 50% { transform: translateY(-6px); } }
+  @media (prefers-reduced-motion: reduce) { #hero h2, .box, #seasonbtn .tw { animation: none !important; } }
+  .note { font-size: 12px; opacity: .7; text-align: center; }
+  @media (max-width: 480px) {
+    h1 { font-size: 21px; }
+    header button { font-size: 13px; padding: 8px 9px; white-space: nowrap; }
+    .box .row { flex-wrap: wrap; }
+    .box textarea#message { order: -1; flex: 1 1 100%; }
+    #send { margin-left: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
+</style>
+</head>
+<body>
+<section id="auth" hidden>
+  <form id="login">
+    <h1>DevMate</h1>
+    <p id="title">Log in to continue</p>
+    <div id="gbutton"></div>
+    <p id="or" class="note" hidden>or</p>
+    <input id="username" placeholder="Username" autocomplete="username" autocapitalize="none" maxlength="30" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" maxlength="128" required>
+    <input id="email" type="email" placeholder="Email (optional, to reset a forgotten password)" autocomplete="email" maxlength="254" hidden>
+    <input id="invite" type="password" placeholder="Invite code (new accounts only)" autocomplete="off" hidden>
+    <button id="enter">Log in</button>
+    <button id="switch" type="button" class="link">New here? Create account</button>
+    <button id="forgotlink" type="button" class="link" hidden>Forgot password?</button>
+    <p id="problem" class="note" role="alert"></p>
+    <p id="resetnote" class="note">There is no password reset on this site. Keep your password safe.</p>
+    <p class="note"><a href="/privacy" target="_blank" rel="noopener">Privacy notice</a></p>
+  </form>
+  <form id="forgot" hidden>
+    <h1>DevMate</h1>
+    <p>Forgot your password? Enter your username and we will email a reset link to the address saved on that account.</p>
+    <input id="fname" placeholder="Username" autocomplete="username" autocapitalize="none" maxlength="30" required>
+    <button id="fsend">Send reset link</button>
+    <button id="forgotback" type="button" class="link">Back to log in</button>
+    <p id="fproblem" class="note" role="status"></p>
+    <p class="note">Only accounts that saved an email can be reset. Google accounts just use the Google button.</p>
+  </form>
+  <form id="reset" hidden>
+    <h1>DevMate</h1>
+    <p>Choose a new password</p>
+    <input id="rpass" type="password" placeholder="New password (8 or more characters)" autocomplete="new-password" minlength="8" maxlength="128" required>
+    <input id="rpass2" type="password" placeholder="Type it again" autocomplete="new-password" minlength="8" maxlength="128" required>
+    <button id="rsave">Save new password</button>
+    <p id="rproblem" class="note" role="alert"></p>
+  </form>
+</section>
+<div id="viewer" hidden role="dialog" aria-label="Photo viewer">
+  <div id="stage"><img id="big" alt="Your photo" draggable="false"><video id="vidbig" controls playsinline hidden></video></div>
+  <div id="vbar"><button id="zout" type="button" aria-label="Zoom out">&minus;</button>
+    <button id="zreset" type="button" aria-label="Back to normal size">100%</button>
+    <button id="zin" type="button" aria-label="Zoom in">+</button>
+    <button id="vclose" type="button">Close</button></div>
+</div>
+<canvas id="season" aria-hidden="true" hidden></canvas>
+<button id="seasonbtn" type="button" hidden></button>
+<main hidden>
+ <aside id="side">
+  <header><h1>DevMate</h1><div class="row">
+    <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
+    <button id="logout" type="button">Log out</button></div></header>
+  <div id="whobar"><span id="who"></span><button id="account" type="button" class="link">Account</button>
+    <button id="fbopen" type="button" class="link">Feedback</button>
+    <button id="settingsopen" type="button" class="link">Settings</button>
+    <button id="helpopen" type="button" class="link">Help</button>
+    <button id="seasonlink" type="button" class="link" hidden></button>
+    <a href="/privacy" target="_blank" rel="noopener">Privacy</a></div>
+  <input id="chatsearch" type="search" placeholder="Search chats" aria-label="Search your chats" autocomplete="off" maxlength="60">
+  <div id="chats" hidden></div>
+  <div id="docs" hidden></div>
+  <div id="usermenu" role="menu" hidden>
+    <div id="mwho" class="mhead"></div>
+    <button type="button" role="menuitem" id="m_settings">&#9881; Settings</button>
+    <button type="button" role="menuitem" id="m_lang">&#127760; Language</button>
+    <button type="button" role="menuitem" id="m_help">? Help</button>
+    <hr>
+    <button type="button" role="menuitem" id="m_account">Account</button>
+    <button type="button" role="menuitem" id="m_feedback">Feedback</button>
+    <a role="menuitem" href="/privacy" target="_blank" rel="noopener">Privacy</a>
+    <hr>
+    <button type="button" role="menuitem" id="m_logout">Log out</button>
+  </div>
+  <button type="button" id="userchip" aria-haspopup="menu" aria-expanded="false"><span class="av" id="chipav"></span><span id="chipname"></span><span class="caret">&#8964;</span></button>
+ </aside>
+ <div id="work">
+  <section id="acct" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
+    <h3>Your account</h3>
+    <div id="emailbox" hidden>
+      <p id="emailnow" class="note"></p>
+      <input id="newemail" type="email" placeholder="Email for reset (empty removes)" maxlength="254" autocomplete="email">
+      <input id="emailpass" type="password" placeholder="Your password, to confirm" maxlength="128" autocomplete="current-password">
+      <button id="saveemail" type="button">Save email</button>
+    </div>
+    <div id="ghbox" hidden>
+      <h3>GitHub (read only)</h3>
+      <p id="ghnow" class="note"></p>
+      <div id="ghconnect">
+        <p class="note">Let DevMate read your repositories and issues. It can never change anything. Make a
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>:
+          choose only the repositories you want to share, and set <b>Contents</b> and <b>Issues</b> to Read-only.
+          Paste it here and nowhere else.</p>
+        <input id="ghtoken" type="password" placeholder="github_pat_..." autocomplete="off" maxlength="400">
+        <button id="ghsave" type="button">Connect GitHub</button>
+      </div>
+      <button id="ghoff" type="button" hidden>Disconnect GitHub</button>
+    </div>
+    <div id="gmbox" hidden>
+      <h3>Gmail (read only)</h3>
+      <p id="gmnow" class="note"></p>
+      <div id="gmconnect">
+        <p class="note">Let DevMate read your mail when you ask, for example "What mails came on 15 December?".
+          You sign in on Google's own page and allow <b>only</b> reading. DevMate can never send, delete or change a mail.
+          Mails you ask about go to Google's Gemini AI to be read. You can disconnect any time.</p>
+        <button id="gmsave" type="button">Connect Gmail (read only)</button>
+        <button id="gmsavewrite" type="button">Connect with replies and organizing</button>
+        <p class="note">With "replies and organizing", DevMate can <b>prepare</b> a reply or a clean-up, but nothing is sent or
+          changed until you press <b>Approve</b> under its answer.</p>
+      </div>
+      <button id="gmup" type="button" hidden>Allow replies and organizing (asks you every time)</button>
+      <button id="gmdown" type="button" hidden>Go back to read only</button>
+      <button id="gmoff" type="button" hidden>Disconnect Gmail</button>
+    </div>
+    <button id="download" type="button">Download my data (PDF)</button>
+    <p class="note">Your chats, file names, ratings and account details as a PDF you can read.
+      <button id="downloadjson" type="button" class="link">Get the JSON copy</button> (also has the full text of your files).</p>
+    <h3>Delete my account</h3>
+    <p class="note">Removes your account, chats, files and ratings for ever. It cannot be undone.</p>
+    <input id="delpass" type="password" placeholder="Your password" maxlength="128" autocomplete="current-password" hidden>
+    <input id="delconfirm" placeholder="Type DELETE to confirm" maxlength="20" autocomplete="off" hidden>
+    <button id="delete" type="button" class="danger">Delete my account</button>
+    <p id="acctnote" class="note" role="status"></p>
+  </section>
+  <section id="settings" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
+    <h3>Settings</h3>
+    <p class="note">Colour theme</p>
+    <div id="themes" role="radiogroup" aria-label="Colour theme"></div>
+    <p class="note">Text size</p>
+    <div class="seg" id="sizes" role="radiogroup" aria-label="Text size">
+      <button type="button" data-size="normal" role="radio">Normal</button><button type="button" data-size="large" role="radio">Large</button></div>
+    <p class="note">Reply language</p>
+    <select id="langpick" aria-label="Reply language">
+      <option value="auto">Same language as my message</option><option value="english">English</option>
+      <option value="hinglish">Hinglish (Hindi in English letters)</option><option value="hindi">हिन्दी (Hindi)</option>
+      <option value="bengali">বাংলা (Bengali)</option><option value="marathi">मराठी (Marathi)</option><option value="gujarati">ગુજરાતી (Gujarati)</option><option value="tamil">தமிழ் (Tamil)</option><option value="telugu">తెలుగు (Telugu)</option><option value="kannada">ಕನ್ನಡ (Kannada)</option><option value="malayalam">മലയാളം (Malayalam)</option><option value="punjabi">ਪੰਜਾਬੀ (Punjabi)</option><option value="urdu">اردو (Urdu)</option><option value="nepali">नेपाली (Nepali)</option><option value="sinhala">සිංහල (Sinhala)</option><option value="spanish">Español (Spanish)</option><option value="french">Français (French)</option><option value="german">Deutsch (German)</option><option value="portuguese">Português (Portuguese)</option><option value="italian">Italiano (Italian)</option><option value="dutch">Nederlands (Dutch)</option><option value="russian">Русский (Russian)</option><option value="ukrainian">Українська (Ukrainian)</option><option value="polish">Polski (Polish)</option><option value="czech">Čeština (Czech)</option><option value="romanian">Română (Romanian)</option><option value="hungarian">Magyar (Hungarian)</option><option value="greek">Ελληνικά (Greek)</option><option value="swedish">Svenska (Swedish)</option><option value="norwegian">Norsk (Norwegian)</option><option value="danish">Dansk (Danish)</option><option value="finnish">Suomi (Finnish)</option><option value="turkish">Türkçe (Turkish)</option><option value="arabic">العربية (Arabic)</option><option value="persian">فارسی (Persian (Farsi))</option><option value="hebrew">עברית (Hebrew)</option><option value="chinese">简体中文 (Chinese (Simplified))</option><option value="chinesetrad">繁體中文 (Chinese (Traditional))</option><option value="japanese">日本語 (Japanese)</option><option value="korean">한국어 (Korean)</option><option value="vietnamese">Tiếng Việt (Vietnamese)</option><option value="thai">ไทย (Thai)</option><option value="indonesian">Bahasa Indonesia (Indonesian)</option><option value="malay">Bahasa Melayu (Malay)</option><option value="filipino">Filipino (Filipino (Tagalog))</option><option value="swahili">Kiswahili (Swahili)</option><option value="amharic">አማርኛ (Amharic)</option><option value="hausa">Hausa</option><option value="afrikaans">Afrikaans</option></select>
+    <p class="note">Seasonal effect (snow, rain, leaves and so on follow the time of year)</p>
+    <select id="fxpick" aria-label="Seasonal effect">
+      <option value="auto">Automatic, by season</option><option value="snow">Snow</option><option value="rain">Rain</option>
+      <option value="leaves">Leaves</option><option value="petals">Petals</option><option value="glow">Sun glow</option>
+      <option value="off">Off</option></select>
+    <p class="note">DevMate's buttons and menus stay in English. Your choices are kept on this device only.</p>
+    <p id="savednote" class="note saved" role="status">Every change is saved by itself.</p>
+    <button type="button" id="settingsdone">Done</button>
+  </section>
+  <section id="help" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
+    <h3>Help</h3>
+    <ul class="helplist">
+      <li><b>Ask anything</b>: study, code, writing, maths, travel. Paste code or a photo into the box.</li>
+      <li><b>Your files</b>: tap <b>+ Attach</b> for PDF, Word, Excel, PowerPoint, a whole folder or an exported WhatsApp chat, then ask about them.</li>
+      <li><b>PDF or slides</b>: ask "make a PPT about Python basics". The download button appears under the answer.</li>
+      <li><b>Shopping</b>: "show t-shirts under 1500". DevMate compares and gives links; you order yourself.</li>
+      <li><b>YouTube</b>: paste a video link and ask what it says.</li>
+      <li><b>Mail and GitHub</b>: connect them under Account. DevMate only reads, and asks before it sends or changes anything.</li>
+    </ul>
+    <a id="helpmail" class="btnlink" hidden>Email the developer</a>
+    <button type="button" id="helpfb">Send feedback</button>
+    <p class="note">Do not put passwords or private details in an email or a review.</p>
+  </section>
+  <section id="fb" hidden>
+    <button type="button" class="x" aria-label="Close" title="Close">&#10005;</button>
+    <h3>How is DevMate for you?</h3>
+    <div id="stars" role="radiogroup" aria-label="Your score from 1 to 5"></div>
+    <textarea id="fbtext" rows="4" maxlength="1000" placeholder="What do you like? What should be better? What new thing do you want? (optional)"></textarea>
+    <button id="fbsend" type="button">Send</button>
+    <p class="note">The developer reads your score and words to make DevMate better. Do not write private details. You can change your review any time.</p>
+    <p id="fbnote" class="note" role="status"></p>
+  </section>
+  <div id="chat" aria-live="polite"></div>
+  <section id="hero">
+    <h2>What shall we solve today?</h2>
+    <p>Search the live web, ask your own files or fix your code.</p>
+  </section>
+  <form id="form">
+    <div class="box">
+    <div id="rolebar" hidden>
+      <label>Read my mail as <select id="role" aria-label="How DevMate reads your mail">
+        <option value="assistant">my assistant</option><option value="hr">an HR manager</option>
+        <option value="teacher">a teacher</option><option value="boss">a busy manager</option>
+        <option value="recruiter">a recruiter</option><option value="support">a support agent</option></select></label>
+    </div>
+    <div id="tray" hidden></div>
+    <div class="row">
+      <button type="button" id="attachbtn" aria-haspopup="true">+ Attach</button>
+      <input id="attach" type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.html,.css,.pptx,.mp4,.mov,.webm,image/*,video/*" hidden>
+      <input id="folder" type="file" webkitdirectory hidden>
+      <div id="attachmenu" hidden role="menu">
+        <button type="button" id="pickfiles" role="menuitem">Files</button>
+        <button type="button" id="pickfolder" role="menuitem">A whole folder</button>
+      </div>
+            <button id="mic" type="button" hidden>Mic</button>
+      <textarea id="message" rows="1" maxlength="20000" placeholder="Ask anything, paste your code or a photo..."></textarea>
+      <button id="send">Send</button>
+    </div>
+    </div>
+    <p class="note">Your questions, code, photos, videos, uploaded files and voice typing go to Google, and web searches to Tavily. Do not share private data.</p>
+  </form>
+ </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+// Each chat has its own id. The server keeps the list, separately for every user.
+let token = localStorage.getItem("token") || "";
+let session = localStorage.getItem("session") || newId();
+let creating = false;
+const save = () => localStorage.setItem("session", session);
+save();
+window.thinking = false;
+
+// On a wide screen the chat list is always shown in the sidebar; on a phone it opens and closes with the History button.
+const wide = matchMedia("(min-width: 900px)");
+const PANELS = ["acct", "fb", "settings", "help"];
+const hideOthers = keep => PANELS.forEach(id => { if (id !== keep) $(id).hidden = true; });
+const panelState = () => document.querySelector("main").classList.toggle("panel", PANELS.some(id => !$(id).hidden) || (!wide.matches && !$("chats").hidden));
+const closeLists = () => { if (!wide.matches) $("chats").hidden = $("docs").hidden = true; };
+function sideSync() {
+  if (!token || document.querySelector("main").hidden) return;
+  $("chats").hidden = $("docs").hidden = !wide.matches;
+  if (wide.matches) { listChats(); listDocs(); }
+  panelState();
+}
+wide.addEventListener("change", sideSync);
+const landing = on => { document.querySelector("main").classList.toggle("landing", on); if (window.grow) grow(); };
+
+function show(role, text, sources = [], pictures = [], files = [], actions = [], vid = null) {
+  landing(false);
+  const box = document.createElement("div");
+  box.className = "msg " + role;
+  fill(box, role, text, sources, files, actions);
+  if (pictures.length) {
+    const row = document.createElement("div");
+    row.className = "photos";
+    pictures.forEach(url => {
+      const img = document.createElement("img");
+      img.src = url; img.alt = "Your photo"; img.title = "Click to see it large"; row.append(img);
+    });
+    box.prepend(row);
+  }
+  if (vid) {  // a small, clickable still of the video, so a question about "it" still shows and plays which one
+    const thumb = document.createElement("button");
+    thumb.type = "button"; thumb.className = "vthumb"; thumb.title = "Click to play " + vid.name;
+    thumb.dataset.play = vid.play || ""; thumb.dataset.name = vid.name;
+    if (vid.poster) { const img = document.createElement("img"); img.src = vid.poster; img.alt = vid.name; thumb.append(img); }
+    else thumb.style.display = "flex", thumb.style.alignItems = "center", thumb.style.justifyContent = "center";
+    const play = document.createElement("span"); play.className = "play"; play.textContent = "\u25b6"; play.setAttribute("aria-hidden", "true");
+    thumb.append(play);
+    box.prepend(thumb);
+  }
+  $("chat").append(box);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return box;
+}
+// Lines written like | a | b | become a real table (used for product comparisons). Everything is set with textContent.
+// A link in an answer becomes clickable only if it is one of the answer's own sources (found by a search),
+// so a made-up or injected address stays plain text.
+function addLinked(box, text, sources) {
+  const ok = new Set(sources.map(s => s.url));
+  const re = /\[([^\]\n]{1,150})\]\((https?:\/\/[^\s)]+)\)|https?:\/\/[^\s)<>"']+/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    const url = (m[2] || m[0]).replace(/[.,;:!?]+$/, "");
+    if (!ok.has(url)) continue;  // not a source: leave it exactly as written
+    if (m.index > last) box.append(text.slice(last, m.index));
+    const a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "inl";
+    a.textContent = m[1] || url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40);
+    box.append(a);
+    last = m.index + m[0].length - (m[2] ? 0 : m[0].length - url.length);  // a full stop after a bare link is text
+    re.lastIndex = last;
+  }
+  if (last < text.length) box.append(text.slice(last));
+}
+function addText(box, text, sources = []) {
+  const isRow = line => /^\|.+\|$/.test(line.trim());
+  const lines = text.split("\n");
+  let plain = [], rows = [];
+  const flushPlain = () => { const t = plain.join("\n").trim(); if (t) { const s = document.createElement("span"); addLinked(s, t, sources); box.append(...s.childNodes); } plain = []; };
+  const flushRows = () => {
+    const all = rows, body = rows.filter(l => !/^\|[\s:|-]+\|$/.test(l.trim()));
+    rows = [];
+    if (body.length < 2) { plain.push(...all); return; }  // one line is not a table: keep it as text, in place
+    flushPlain();
+    const table = document.createElement("table"); table.className = "cmp";
+    const heads = body[0].trim().slice(1, -1).split("|").map(c => c.trim());
+    body.forEach((l, n) => {
+      const tr = document.createElement("tr");
+      if (n === 0) tr.className = "hd";
+      l.trim().slice(1, -1).split("|").forEach((c, i) => {
+        const td = document.createElement(n === 0 ? "th" : "td"); addLinked(td, c.trim(), sources);
+        if (n > 0) td.dataset.label = heads[i] || "";  // on a narrow screen each row becomes a card, with these labels
+        tr.append(td);
+      });
+      table.append(tr);
+    });
+    const wrap = document.createElement("div"); wrap.className = "cmpwrap"; wrap.append(table); box.append(wrap);
+    if (window.ResizeObserver) new ResizeObserver(() => {  // a table when it fits, cards when it would need sliding
+      wrap.classList.remove("cards");
+      if (table.scrollWidth > wrap.clientWidth + 1) wrap.classList.add("cards");
+    }).observe(wrap);
+  };
+  lines.forEach(line => {
+    if (isRow(line)) rows.push(line);
+    else { if (rows.length) flushRows(); plain.push(line); }
+  });
+  if (rows.length) flushRows();
+  flushPlain();
+}
+// Also used to redraw an answer while it is still arriving.
+function fill(box, role, text, sources = [], files = [], actions = []) {
+  box.replaceChildren();
+  box.dataset.text = text;
+  // Odd parts are code blocks. textContent keeps visitors' text from running as HTML.
+  text.split("```").forEach((part, i) => {
+    if (i % 2 === 0) { if (part.trim()) addText(box, part.replace(/\*\*/g, "").trim(), sources); return; }
+    const code = part.replace(/^[\w+-]*\n/, "");
+    const pre = document.createElement("pre");
+    pre.textContent = code;
+    box.append(pre);
+    if (role === "ai" && navigator.clipboard) {
+      const copy = document.createElement("button");
+      copy.type = "button"; copy.className = "copy"; copy.textContent = "Copy code";
+      copy.onclick = () => navigator.clipboard.writeText(code).then(() => copy.textContent = "Copied");
+      box.append(copy);
+    }
+  });
+  if (sources.length) {
+    const list = document.createElement("div");
+    list.className = "sources";
+    sources.filter(s => /^https?:\/\//.test(s.url)).forEach(s => {
+      const link = document.createElement("a");
+      link.href = s.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.textContent = s.title || s.url;
+      list.append(link);
+    });
+    box.append(list);
+  }
+  actions.forEach(a => {  // a reply or clean-up DevMate prepared: nothing happens until you press Approve
+    const card = document.createElement("div");
+    card.className = "card"; card.dataset.id = a.id; box.append(card);
+  });
+  if (actions.length) paintCards(box);
+  if (files.length) {  // PDF or slides that DevMate made: buttons to download them
+    const list = document.createElement("div");
+    list.className = "made";
+    files.forEach(f => {
+      const button = document.createElement("button");
+      button.type = "button"; button.textContent = "\u2B07 " + f.name + " (" + sizeText(f.size) + ")";
+      button.onclick = () => download(f, button);
+      list.append(button);
+    });
+    box.append(list);
+  }
+}
+const actionInfo = {};  // action id -> what the server says (what will be done, and its state)
+async function loadActions() {
+  try { (await api("/gmail/actions", {})).forEach(a => { actionInfo[a.id] = a; }); } catch (error) { /* shown below */ }
+}
+async function paintCards(box) {
+  const cards = [...box.querySelectorAll(".card")];
+  if (cards.some(c => !actionInfo[c.dataset.id])) await loadActions();
+  cards.forEach(drawCard);
+  $("chat").scrollTop = $("chat").scrollHeight;  // the card made the answer taller; keep its buttons in view
+}
+function drawCard(card) {
+  const a = actionInfo[card.dataset.id];
+  card.replaceChildren();
+  if (!a) { card.textContent = "This action is no longer available."; return; }
+  const add = (tag, text, cls) => { const el = document.createElement(tag); el.textContent = text; if (cls) el.className = cls; card.append(el); return el; };
+  add("div", a.summary.title, "cardtitle");
+  if (a.kind === "reply") {
+    add("div", "To: " + a.summary.to); add("div", "Subject: " + a.summary.subject); add("div", a.summary.body, "cardbody");
+  } else (a.summary.lines || []).forEach(line => add("div", "\u2022 " + line, "cardline"));
+  const state = add("div", "", "cardstate");
+  if (a.status !== "pending") {
+    state.textContent = { done: a.kind === "reply" ? "\u2714 Sent" : "\u2714 Done", cancelled: "Cancelled", failed: "Could not be done. Ask DevMate again.",
+      expired: "Expired. Ask DevMate again." }[a.status] || a.status;
+    return;
+  }
+  const yes = document.createElement("button"), no = document.createElement("button");
+  yes.type = no.type = "button"; yes.textContent = a.kind === "reply" ? "Send this reply" : "Approve"; no.textContent = "Cancel";
+  const answer = async (path, status) => {
+    yes.disabled = no.disabled = true; state.textContent = "Please wait...";
+    try { await api(path, { id: a.id }); a.status = status; }
+    catch (error) { state.textContent = error.message; if (/no longer waiting/.test(error.message)) { await loadActions(); drawCard(card); } else { yes.disabled = no.disabled = false; } return; }
+    drawCard(card);
+  };
+  yes.onclick = () => answer("/gmail/actions/approve", "done"); no.onclick = () => answer("/gmail/actions/cancel", "cancelled");
+  const row = document.createElement("div"); row.className = "cardbuttons"; row.append(yes, no); card.append(row);
+}
+function sizeText(bytes) { return bytes > 1e6 ? (bytes / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1e3)) + " KB"; }
+// The file is asked for with your login, then saved by the browser.
+async function download(file, button) {
+  const label = button ? button.textContent : "";
+  if (button) { button.disabled = true; button.textContent = "Getting " + file.name + "..."; }
+  try {
+    const reply = await fetch("/files/get", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+                                              body: JSON.stringify({ id: file.id }) });
+    if (reply.status === 401) askLogin();
+    if (!reply.ok) { const data = await reply.json().catch(() => ({})); throw new Error(typeof data.detail === "string" ? data.detail : "Could not download that file."); }
+    const link = document.createElement("a"), url = URL.createObjectURL(await reply.blob());
+    link.href = url; link.download = file.name; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (error) { show("ai error", error.message); }
+  if (button) { button.disabled = false; button.textContent = label; }
+}
+
+// Thumbs under an answer. A thumbs-down helps me find and fix wrong answers.
+function addRating(box, question) {
+  if (box.classList.contains("error")) return;
+  const bar = document.createElement("div");
+  bar.className = "rate";
+  const make = (label, rating) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.textContent = label;
+    button.title = "Send this question and answer to the developer";
+    button.className = "vote";
+    button.onclick = async () => {
+      let comment = "";
+      if (rating === "down") {
+        comment = prompt("What was wrong? (optional)\nYour question and this answer will be sent to the developer.");
+        if (comment === null) return;
+      }
+      try {
+        await api("/feedback", { rating, comment, question, answer: box.dataset.text || "" });
+        bar.querySelectorAll(".vote").forEach(b => b.remove());
+        bar.append("Thanks for the feedback.");
+      } catch (error) { bar.textContent = error.message; }
+    };
+    return button;
+  };
+  const copy = document.createElement("button");
+  copy.type = "button"; copy.textContent = "Copy"; copy.title = "Copy this answer";
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(box.dataset.text || ""); copy.textContent = "Copied"; }
+    catch (error) { copy.textContent = "Select the text and press Ctrl+C"; }
+    setTimeout(() => copy.textContent = "Copy", 1800);
+  };
+  bar.append(copy, make("\u{1F44D}", "up"), make("\u{1F44E}", "down"));
+  box.after(bar);
+}
+
+async function api(path, body) {
+  const reply = await fetch(path, { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ session, ...body }) });
+  const data = await reply.json().catch(() => ({}));
+  if (reply.status === 401) askLogin();
+  if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail :
+    reply.status === 422 ? "Please check what you typed." : "Something went wrong. Please try again.");
+  return data;
+}
+
+function askLogin() {
+  token = ""; localStorage.removeItem("token");
+  $("chat").replaceChildren(); $("chats").replaceChildren(); $("chats").hidden = true;
+  $("message").value = ""; $("who").textContent = ""; $("docs").replaceChildren(); $("docs").hidden = true;
+  $("acct").hidden = true; $("acctnote").textContent = ""; hideOthers(""); $("fbtext").value = ""; $("usermenu").hidden = true; panelState();
+  document.querySelector("main").hidden = true; $("auth").hidden = false;
+  panel("login");
+  if (creating) $("switch").onclick();  // always come back to the "Log in" form
+}
+function panel(name) {  // which sign-in form is showing
+  $("login").hidden = name !== "login"; $("forgot").hidden = name !== "forgot"; $("reset").hidden = name !== "reset";
+}
+async function enter() {
+  try {
+    const { name, gmail } = await api("/me", {});
+    $("auth").hidden = true; document.querySelector("main").hidden = false;
+    mailBar(gmail);
+    grow();
+    $("who").textContent = "Signed in as " + name;
+    $("chipname").textContent = name; $("chipav").textContent = (name || "?").trim().charAt(0).toUpperCase();
+    $("mwho").textContent = "Signed in as " + name;
+    await loadHistory();
+    sideSync();
+  } catch (error) {
+    if (!token) return;  // login expired; the login screen is already showing
+    document.querySelector("main").hidden = true; $("auth").hidden = false;
+    $("problem").textContent = error.message + " Refresh to try again.";
+  }
+}
+// The "read my mail as" choice only shows once Gmail is connected. The choice is a short fixed word.
+function mailBar(address) {
+  $("rolebar").hidden = !(gmailEnabled && address);
+  try { $("role").value = localStorage.getItem("devmate_role") || "assistant"; } catch (error) {}
+  if ($("role").value === "") $("role").value = "assistant";
+  grow();
+}
+$("role").onchange = () => { try { localStorage.setItem("devmate_role", $("role").value); } catch (error) {} };
+async function signIn(path, body) {
+  $("problem").textContent = "Please wait...";
+  try {
+    const data = await api(path, body);
+    token = data.token; localStorage.setItem("token", token);
+    session = newId(); save();
+    $("password").value = $("invite").value = $("problem").textContent = "";
+    await enter();
+  } catch (error) { $("problem").textContent = error.message; }
+}
+$("login").onsubmit = event => {
+  event.preventDefault();
+  signIn(creating ? "/signup" : "/login",
+    { username: $("username").value.trim(), password: $("password").value, invite: $("invite").value,
+      email: $("email").value.trim() });
+};
+let inviteRequired = false, resetEnabled = false, githubEnabled = false, gmailEnabled = false, resetToken = "";
+function links() {
+  $("email").hidden = !(creating && resetEnabled);
+  $("forgotlink").hidden = !(resetEnabled && !creating);
+  $("resetnote").hidden = resetEnabled;
+}
+$("switch").onclick = () => {
+  creating = !creating;
+  $("title").textContent = creating ? "Create your account" : "Log in to continue";
+  $("enter").textContent = creating ? "Create account" : "Log in";
+  $("switch").textContent = creating ? "Have an account? Log in" : "New here? Create account";
+  $("password").placeholder = creating ? "Password (8 or more characters)" : "Password";
+  $("password").autocomplete = creating ? "new-password" : "current-password";
+  $("password").minLength = creating ? 8 : 0;
+  $("username").pattern = creating ? "[A-Za-z0-9_.]{3,30}" : ".*";
+  $("username").title = "3 to 30 letters, numbers, dot or underscore";
+  $("invite").hidden = !(inviteRequired && (creating || $("gbutton").hasChildNodes()));
+  $("problem").textContent = "";
+  links();
+};
+$("forgotlink").onclick = () => { panel("forgot"); $("fproblem").textContent = ""; $("fname").value = $("username").value; };
+$("forgotback").onclick = () => panel("login");
+$("forgot").onsubmit = async event => {
+  event.preventDefault();
+  $("fproblem").textContent = "Please wait...";
+  try {
+    await api("/forgot", { username: $("fname").value.trim() });
+    $("fproblem").textContent = "If that account has an email saved, a reset link is on its way. Check spam too. It works for 30 minutes.";
+  } catch (error) { $("fproblem").textContent = error.message; }
+};
+$("reset").onsubmit = async event => {
+  event.preventDefault();
+  if ($("rpass").value !== $("rpass2").value) { $("rproblem").textContent = "The two passwords are not the same."; return; }
+  $("rproblem").textContent = "Please wait...";
+  try {
+    await api("/reset", { token: resetToken, password: $("rpass").value });
+    resetToken = ""; $("rpass").value = $("rpass2").value = ""; $("rproblem").textContent = "";
+    panel("login"); $("problem").textContent = "Password changed. Please log in with the new password.";
+  } catch (error) { $("rproblem").textContent = error.message; }
+};
+$("logout").onclick = async () => {
+  if (window.thinking) return;
+  try { await api("/logout", {}); } catch (error) { console.log(error); }
+  if (window.google) google.accounts.id.disableAutoSelect();
+  askLogin();
+};
+async function start() {
+  try {
+    const config = await (await fetch("/config")).json();
+    inviteRequired = config.invite_required; resetEnabled = !!config.reset_enabled; githubEnabled = !!config.github_enabled; gmailEnabled = !!config.gmail_enabled; links();
+    if (/^[^@\s<>"']+@[^@\s<>"']+$/.test(config.contact || "")) {  // an email address the owner set; shown in Help
+      $("helpmail").href = "mailto:" + config.contact + "?subject=" + encodeURIComponent("DevMate help"); $("helpmail").hidden = false;
+    }
+    if (config.google_client_id) {
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.onload = () => {
+        google.accounts.id.initialize({ client_id: config.google_client_id,
+          callback: reply => signIn("/google", { credential: reply.credential, invite: $("invite").value }) });
+        google.accounts.id.renderButton($("gbutton"), { theme: "filled_blue", size: "large", shape: "pill", width: 280 });
+        $("or").hidden = false; $("invite").hidden = !inviteRequired;
+      };
+      document.head.append(script);
+    }
+  } catch (error) { $("problem").textContent = "Could not reach the server. Refresh the page."; }
+  const link = location.hash.match(/^#reset=([A-Za-z0-9_-]{20,100})$/);
+  if (link) {  // the link in the reset email: take the code out of the address bar, then ask for the new password
+    resetToken = link[1]; history.replaceState(null, "", location.pathname);
+    askLogin(); panel("reset"); return;
+  }
+  const back = location.hash.match(/^#gmail=(connected|denied|expired|failed)$/);
+  if (back) history.replaceState(null, "", location.pathname);  // Google sent you back; clear the address bar
+  if (token) await enter(); else askLogin();
+  if (back && token) {
+    const text = { connected: "Gmail is connected. Try: What mails came on today's date? DevMate never deletes mail, and sends or changes nothing unless you allowed replies and organizing and press Approve.",
+      denied: "Gmail was not connected, because the read permission was not given.",
+      expired: "That connection link had expired or was already used. Please try Connect Gmail again.",
+      failed: "Gmail could not be connected: Google did not accept the connection. Please try again; if it keeps happening, tell the site owner." }[back[1]];
+    show("ai" + (back[1] === "connected" ? "" : " error"), text);
+  }
+}
+
+async function loadHistory() {
+  try {
+    const messages = await api("/history", {});
+    $("chat").replaceChildren();
+    let asked = "";
+    messages.forEach(m => {
+      const box = show(m.role, m.text, m.sources, m.pictures || [], m.files || [], m.actions || []);
+      if (m.photos && !(m.pictures || []).length) {  // an old message whose picture is no longer there
+        const tag = document.createElement("div");
+        tag.className = "photonote"; tag.textContent = "\u{1F4F7} " + m.photos + (m.photos === 1 ? " photo" : " photos");
+        box.prepend(tag);
+      }
+      if (m.role === "human") asked = m.text; else addRating(box, asked);
+    });
+    landing(!messages.length);
+  } catch (error) { if (!token) return; $("chat").replaceChildren(); show("ai error", error.message); }
+}
+
+// Read the reply line by line as it arrives, and redraw the answer box.
+async function streamChat(body, box, signal) {
+  const reply = await fetch("/chat", { method: "POST", signal,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ session, tz: -new Date().getTimezoneOffset(), role: $("rolebar").hidden ? "assistant" : $("role").value, lang: replyLanguage(), ...body }) });
+  if (reply.status === 401) askLogin();
+  if (!reply.ok) {
+    const data = await reply.json().catch(() => ({}));
+    throw new Error(typeof data.detail === "string" ? data.detail : "Please check what you typed.");
+  }
+  const reader = reply.body.getReader(), decoder = new TextDecoder(), chat = $("chat");
+  let waiting = "", answer = "", finished = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    waiting += decoder.decode(value, { stream: true });
+    const lines = waiting.split("\n");
+    waiting = lines.pop();  // the last piece may be incomplete
+    for (const event of lines.filter(Boolean).map(JSON.parse)) {
+      if (event.type === "error") throw new Error(event.text);
+      const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+      if (event.type === "status" && !answer) box.textContent = event.text + "...";
+      if (event.type === "text") fill(box, "ai", answer += event.text);
+      if (event.type === "done") { fill(box, "ai", event.answer, event.sources, event.files || [], event.actions || []); finished = true; addRating(box, body.message); }
+      if (atBottom) chat.scrollTop = chat.scrollHeight;  // do not pull back someone reading above
+    }
+  }
+  if (!finished) throw new Error("The connection broke. Please ask again.");
+}
+
+let stopper = null;
+$("send").onclick = event => {
+  if (window.thinking) { event.preventDefault(); stopper.abort(); }  // the button says Stop
+};
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  const typed = $("message").value.trim();
+  if ((!typed && !photos.length && !video) || window.thinking) return;
+  const sent = photos.splice(0), sentVideo = video; video = null; drawTray();  // the photos and video leave the tray with this message
+  const message = typed || (sentVideo && !sent.length ? "Please tell me what this video is about and what is said in it."
+    : sent.length > 1 ? "Please look at these photos." : "Please look at this photo.");
+  show("human", message, [], sent.map(p => p.url), [], [], sentVideo || (lastVideoName && { name: lastVideoName, play: lastVideoPlay, poster: lastVideoPoster }));
+  if (sentVideo) { lastVideoName = sentVideo.name; lastVideoPlay = sentVideo.play; lastVideoPoster = sentVideo.poster; }  // a later message in the same chat still names and can replay the video it is about
+  const box = show("ai", "Thinking...");
+  window.thinking = true; stopper = new AbortController();
+  $("send").textContent = "Stop";
+  $("message").value = ""; grow();
+  try {
+    await streamChat({ message, photos: sent.map(p => p.data), now: new Date().toString().slice(0, 100) }, box, stopper.signal);
+  } catch (error) {
+    if (error.name === "AbortError") {
+      if (box.textContent === "Thinking..." || box.textContent.endsWith("...")) box.textContent = "";
+      box.append(box.textContent ? "\n(Stopped)" : "(Stopped)");
+    } else {
+      box.className = "msg ai error"; box.textContent = error.message;
+      $("message").value = typed; photos.push(...sent); video = sentVideo; drawTray(); grow();  // so you can try again
+    }
+  }
+  window.thinking = false; $("send").textContent = "Send";
+  if (wide.matches) listChats();
+};
+
+// Voice commands: a short, fixed list of things said out loud that DevMate does straight away, with no
+// typing and no AI call (instant, and nothing is sent anywhere for these). Anything else you say still
+// goes into the message box and is asked, same as typing it, except it also sends itself.
+// A video, photo or other file can never be chosen by voice: picking a file always needs your own tap on
+// + Attach, on every website, because a browser never lets a page open your files by itself.
+// The 4 themes are Purple, Ocean, Forest and Sunset; a colour word that is not one of their names is matched to the closest one.
+const THEME_COLOURS = { green: "forest", blue: "ocean", teal: "ocean", cyan: "ocean", navy: "ocean",
+  red: "sunset", orange: "sunset", pink: "sunset", yellow: "sunset", violet: "purple", indigo: "purple", lavender: "purple" };
+function wantTheme(word) { return (Object.keys(THEMES).includes(word) && word) || THEME_COLOURS[word]; }
+function wantLang(word) {
+  if (word.length < 3) return null;  // "in", "to" and the like must never guess a language
+  const opts = [...document.querySelectorAll("#langpick option")];
+  return opts.find(o => o.value === word) || opts.find(o => word.length >= 4 && o.value.startsWith(word));
+}
+function setLang(opt) { $("langpick").value = opt.value; $("langpick").dispatchEvent(new Event("change")); }
+function setFx(name) { $("fxpick").value = name; $("fxpick").dispatchEvent(new Event("change")); }
+const PANEL_WORDS = { settings: "acct", account: "acct", feedback: "fb", help: "help", setting: "acct" };
+// Returns true when `said` matched a command and was carried out; false means "treat it as a normal question".
+function voiceCommand(said) {
+  // Token matching, not an exact sentence: speech-to-text often mishears or inserts stray words
+  // (especially around Hindi), so a command is found by which important words appear, in any order,
+  // with anything else around them, rather than needing the exact phrase.
+  const words = said.trim().toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const has = w => words.includes(w);
+  const any = (...ws) => ws.some(has);
+  const all = (...ws) => ws.every(has);
+
+  if (!$("acct").hidden) {
+    // Disconnecting GitHub or Gmail is reversible (you can always reconnect), so voice can do it directly.
+    if (any("disconnect", "remove", "unlink") && has("github") && !$("ghoff").hidden) { $("ghoff").click(); return true; }
+    if (any("disconnect", "remove", "unlink") && has("gmail") && !$("gmoff").hidden) { $("gmoff").click(); return true; }
+    // Connecting Gmail only opens Google's own sign-in popup, nothing secret is said out loud, so this is safe too.
+    if (any("connect", "add", "allow") && has("gmail")) {
+      const withReplies = any("replies", "reply", "organise", "organize", "organising", "organizing", "write");
+      const btn = withReplies ? ($("gmsavewrite").hidden ? $("gmup") : $("gmsavewrite")) : ($("gmsave").hidden ? null : $("gmsave"));
+      if (btn && !btn.hidden) { btn.click(); return true; }
+    }
+    // Connecting GitHub needs a secret token pasted in by hand; voice only points you to the box, never fills it.
+    if (any("connect", "add") && has("github") && !$("ghconnect").hidden) {
+      $("ghtoken").scrollIntoView({ block: "center" }); $("ghtoken").focus();
+      $("acctnote").textContent = "Paste your GitHub token in the box, then press Connect GitHub.";
+      return true;
+    }
+    // Deleting the account is permanent, so voice only opens this section; typing the password/DELETE and
+    // pressing the button, by hand, stays a deliberate, physical last step that a misheard word cannot trigger.
+    if (any("delete", "remove") && any("account", "accounts")) {
+      $("delete").scrollIntoView({ block: "center" });
+      $("acctnote").textContent = "For your safety this last step is by hand: type your password (or DELETE) below, then press \u2018Delete my account\u2019.";
+      return true;
+    }
+  }
+
+  if (!$("fb").hidden) {
+    // While this panel is open, nothing you say is sent to the AI: it is either a short control word
+    // below, or it is taken as more of the feedback itself, typed straight into the box, no "type" needed.
+    const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, to: 2, too: 2, for: 4, won: 1 };
+    for (let i = 0; i < words.length - 1; i++) {
+      const n = NUM[words[i]] || (/^[1-5]$/.test(words[i]) && Number(words[i]));
+      if (n && ["star", "stars", "start", "starts"].includes(words[i + 1])) {  // "start"/"starts": a very common mishearing of "star(s)"
+        document.querySelectorAll("#stars button")[n - 1].click(); return true;
+      }
+    }
+    // Going up or down one star at a time, or taking the rating off altogether. Kept to short phrases only,
+    // so dictating a real sentence that happens to use the word "rating" or "clear" is never mistaken for this.
+    if (words.length <= 6 && any("star", "stars", "start", "starts", "rating", "score")) {  // "start(s)" is a common mishearing of "star(s)"
+      if (any("remove", "clear", "take", "reset", "delete", "erase", "zero", "none")) { myStars = 0; paintStars(); return true; }
+      if (any("less", "fewer", "down", "lower", "decrease", "minus")) {  // "remove a star" is handled above as clearing the rating entirely
+        myStars = Math.max(0, myStars - 1);
+        if (myStars) document.querySelectorAll("#stars button")[myStars - 1].click(); else paintStars();
+        return true;
+      }
+      if (any("more", "up", "higher", "increase", "add", "plus")) {
+        myStars = Math.min(5, myStars + 1 || 1);
+        document.querySelectorAll("#stars button")[myStars - 1].click();
+        return true;
+      }
+    }
+    if (words.length <= 6 && any("delete", "clear", "erase") && !any("star", "stars")) {  // said something wrong: wipe the box and start again
+      $("fbtext").value = ""; $("fbnote").classList.remove("warn"); $("fbnote").textContent = "Cleared. Say what you want to write.";
+      return true;
+    }
+    if (any("close", "hide", "done")) { hideOthers(""); panelState(); return true; }
+    if (any("send", "submit")) { $("fbsend").click(); return true; }
+    const typed = said.match(/^\s*(?:please\s+)?type[:\s]+(.+?)\s*$/i);  // the "type" word is optional, kept only to strip it off if said
+    const text = (typed ? typed[1] : said).trim();  // said, not `words`: this keeps capitals, punctuation, Hindi script and so on
+    if (text) $("fbtext").value = (($("fbtext").value ? $("fbtext").value + " " : "") + text).slice(0, 1000);
+    return true;
+  }
+
+  if (any("close", "hide", "done") && !any("snow", "rain", "leaves", "petals", "glow")) {  // "close"/"done" alone, not "close the snow"
+    if (!$("viewer").hidden) { closeViewer(); return true; }
+    if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
+  }
+  if (has("band") && !any("snow", "rain", "leaves", "petals", "glow", "season", "effect")) {
+    if (!$("viewer").hidden) { closeViewer(); return true; }
+    if (PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); return true; }
+  }
+  if (any("open", "show") && any("settings", "setting")) { openPanel("settings"); return true; }
+  if (any("open", "show") && any("account", "accounts", "profile")) { openPanel("acct"); return true; }
+  if (any("open", "show") && has("feedback")) { openPanel("fb"); return true; }
+  if (any("open", "show") && has("help")) { openPanel("help"); return true; }
+  if (has("chat") && any("new", "naya", "nayi", "nai")) { $("new").click(); return true; }
+  if ((has("log") && has("out")) || (has("sign") && has("out")) || has("logout")) { $("logout").click(); return true; }
+  const theme = words.map(wantTheme).find(Boolean);
+  if (theme && any("theme", "themes", "color", "colors", "colour", "colours", "change", "set", "switch")) {
+    openPanel("settings"); document.querySelector(`#themes [data-theme="${theme}"]`).click(); return true;
+  }
+  if (has("text") && any("large", "bigger", "big")) {
+    openPanel("settings"); document.querySelector('#sizes [data-size="large"]').click(); return true;
+  }
+  if (has("text") && any("normal", "smaller", "small")) {
+    openPanel("settings"); document.querySelector('#sizes [data-size="normal"]').click(); return true;
+  }
+  if (any("reply", "language", "jawab", "bolo") && !any("open", "show")) {
+    const skip = new Set(["reply", "in", "to", "me", "language", "jawab", "bolo", "mein", "baat", "talk", "answer", "please", "the", "my", "do", "kar"]);
+    const opt = words.filter(w => !skip.has(w)).map(wantLang).find(Boolean);
+    if (opt) { openPanel("settings"); setLang(opt); return true; }
+  }
+  // "rainy", "snowy" and so on count too, since that is how most people actually ask for the effect.
+  const EFFECT_WORDS = { snow: "snow", snowy: "snow", rain: "rain", rainy: "rain", leaves: "leaves", leaf: "leaves",
+    petals: "petals", petal: "petals", glow: "glow", sun: "glow", sunny: "glow" };
+  const effect = words.map(w => EFFECT_WORDS[w]).find(Boolean);
+  if (any("stop", "band") && (effect || any("season", "seasons", "effect", "effects"))) {
+    if (!fxOff()) fxToggle();
+    return true;
+  }
+  if (any("start", "on", "chalu") && effect) { setFx(effect); return true; }
+  // "change/set the (seasonal) effect to rain": needs the season/effect word too, so an ordinary sentence
+  // that merely mentions rain or the weather (not DevMate's own setting) is never mistaken for a command.
+  // The exact verb (change/set/make/want/...) gets misheard often; naming an effect together with the
+  // word "season"/"effect" is already a clear enough ask, as long as it is not asking to stop it.
+  if (effect && any("season", "seasons", "effect", "effects") && !any("stop", "band")) { setFx(effect); return true; }
+  if (any("start", "on", "chalu") && any("season", "seasons", "effect", "effects", "automatic")) { setFx("auto"); return true; }
+  return false;
+}
+// Voice typing, only in browsers that have it. One tap on Mic keeps listening for several things in a
+// row (commands or questions, one after another); it only stops by itself after this many seconds of
+// nobody saying anything, or when Mic is tapped again. window.MIC_SILENCE_MS lets a test shorten this.
+const SILENCE_MS = window.MIC_SILENCE_MS || 35000;
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Speech) {
+  const ear = new Speech();
+  ear.lang = "en-IN"; ear.continuous = true; ear.interimResults = false;
+  let listening = false, hush = null;
+  const arm = () => { clearTimeout(hush); hush = setTimeout(() => { listening = false; try { ear.stop(); } catch (error) { /* already stopped */ } }, SILENCE_MS); };
+  $("mic").hidden = false;
+  $("mic").onclick = () => {
+    if (listening) { listening = false; clearTimeout(hush); try { ear.stop(); } catch (error) { /* already stopped */ } }
+    else { listening = true; arm(); try { ear.start(); } catch (error) { /* a click while it is still closing: wait for onend */ } }
+  };
+  ear.onstart = () => { $("mic").textContent = "Listening..."; };
+  ear.onend = () => {
+    if (listening) { try { ear.start(); } catch (error) { listening = false; $("mic").textContent = "Mic"; } }  // one utterance ended; still within the window
+    else { $("mic").textContent = "Mic"; clearTimeout(hush); }
+  };
+  ear.onresult = e => {
+    arm();  // heard something, so the silence window starts over
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (!e.results[i].isFinal) continue;
+      const said = e.results[i][0].transcript;
+      if (window.thinking || voiceCommand(said)) continue;  // a known command runs itself; nothing is sent to the AI for it
+      $("message").value = ($("message").value + " " + said).trim().slice(0, 2000);
+      grow();
+      if (!window.thinking) $("form").requestSubmit();  // speaking it is enough; no tap on Send needed
+    }
+  };
+  ear.onerror = e => {
+    if (e.error === "not-allowed") { listening = false; clearTimeout(hush); show("ai error", "Allow the microphone to use voice typing."); }
+    // "no-speech" and similar just end this utterance; onend decides whether to keep listening
+  };
+}
+// The box grows as you type (up to 40% of the screen) and then scrolls.
+window.grow = () => {
+  const box = $("message"), most = innerHeight * 0.4;
+  if (!box.offsetParent) return;  // while hidden it measures 0, which would squash the box
+  box.style.height = "auto";
+  const border = box.offsetHeight - box.clientHeight;  // scrollHeight leaves out the border
+  const wanted = box.scrollHeight + border;
+  box.style.height = Math.min(wanted, most) + "px";
+  box.style.overflowY = wanted > most ? "auto" : "hidden";  // a scrollbar only when really needed
+};
+$("message").addEventListener("input", grow);
+addEventListener("resize", grow);
+$("message").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } };
+// The search box tilts towards the mouse or finger.
+const box = document.querySelector(".box");
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) addEventListener("pointermove", e => {
+  const tilt = document.querySelector("main.landing") ? 14 : 0;
+  box.style.setProperty("--ry", (e.clientX / innerWidth - .5) * tilt + "deg");
+  box.style.setProperty("--rx", (.5 - e.clientY / innerHeight) * tilt + "deg");
+});
+function openChat(id) {
+  if (window.thinking) return;
+  session = id; save();
+  lastVideoName = ""; lastVideoPlay = ""; lastVideoPoster = "";  // a different chat may be about a different video, or none
+  closeLists();
+  if (wide.matches) hideOthers("");  // the sidebar stays, so a panel must not hide the chat you picked
+  panelState();
+  loadHistory();
+  if (wide.matches) listChats();  // marks the open chat
+}
+let chatList = [];
+async function listChats() {
+  try { chatList = await api("/chats", {}); } catch (error) { if (token) show("ai error", error.message); return; }
+  renderChats();
+}
+function renderChats() {
+  const find = $("chatsearch").value.trim().toLowerCase();
+  const chats = chatList.filter(c => !find || c.title.toLowerCase().includes(find));
+  $("chats").replaceChildren();
+  if (!chatList.length) $("chats").textContent = "No saved chats yet.";
+  else if (!chats.length) $("chats").textContent = "No chat matches your search.";
+  chats.forEach(chat => {
+    const row = document.createElement("div"), open = document.createElement("button"), remove = document.createElement("button");
+    row.className = "row";
+    open.type = remove.type = "button";
+    open.textContent = chat.title; open.onclick = () => openChat(chat.id);
+    if (chat.id === session) row.classList.add("active");
+    remove.textContent = "Delete";
+    remove.onclick = async () => {
+      if (window.thinking || !confirm("Delete this chat for ever?")) return;
+      try {
+        await api("/clear", { session: chat.id });
+        if (chat.id === session) { session = newId(); save(); loadHistory(); }
+        listChats();
+      } catch (error) { show("ai error", error.message); }
+    };
+    row.append(open, remove);
+    $("chats").append(row);
+  });
+}
+async function listDocs() {
+  let docs;
+  try { docs = await api("/docs", {}); } catch (error) { return; }
+  $("docs").replaceChildren();
+  const title = document.createElement("h3");
+  title.textContent = docs.length ? "My files (only you can see them)" : "No files yet. Tap + Attach to add one.";
+  $("docs").append(title);
+  docs.forEach(doc => {
+    const row = document.createElement("div"), name = document.createElement("span"), remove = document.createElement("button");
+    row.className = "row"; remove.type = "button";
+    name.textContent = `${doc.name} (${doc.pages} ${doc.pages === 1 ? "part" : "parts"})`; remove.textContent = "Delete";
+    remove.onclick = async () => {
+      if (!confirm("Delete this file for ever?")) return;
+      try { await api("/docs/delete", { id: doc.id }); listDocs(); } catch (error) { show("ai error", error.message); }
+    };
+    row.append(name, remove); $("docs").append(row);
+  });
+  let made = [];
+  try { made = await api("/files", {}); } catch (error) { return; }
+  if (!made.length) return;
+  const head = document.createElement("h3");
+  head.textContent = "Files DevMate made for you (kept 30 days)";
+  $("docs").append(head);
+  made.forEach(f => {
+    const row = document.createElement("div"), name = document.createElement("span");
+    const get = document.createElement("button"), remove = document.createElement("button");
+    row.className = "row"; get.type = remove.type = "button";
+    name.textContent = `${f.name} (${sizeText(f.size)})`; get.textContent = "Download"; remove.textContent = "Delete";
+    get.onclick = () => download(f, get);
+    remove.onclick = async () => {
+      if (!confirm("Delete this file for ever?")) return;
+      try { await api("/files/delete", { id: f.id }); listDocs(); } catch (error) { show("ai error", error.message); }
+    };
+    row.append(name, get, remove); $("docs").append(row);
+  });
+}
+async function loadAccount() {
+  const me = await api("/me", {});
+  $("emailbox").hidden = !(me.password_account && resetEnabled);
+  $("emailnow").textContent = me.email ? "Reset emails go to " + me.email
+    : "No email saved. Without one, a forgotten password cannot be reset.";
+  $("delpass").hidden = !me.password_account; $("delconfirm").hidden = me.password_account;
+  $("ghbox").hidden = !githubEnabled;
+  $("ghnow").textContent = me.github ? "Connected as " + me.github + ". Ask DevMate about your repositories, files or issues."
+    : "Not connected.";
+  $("ghconnect").hidden = !!me.github; $("ghoff").hidden = !me.github;
+  $("gmbox").hidden = !gmailEnabled;
+  $("gmnow").textContent = me.gmail ? "Connected as " + me.gmail + ". " + (me.gmail_level === "write"
+    ? "DevMate can prepare replies and clean-ups, and does them only after you press Approve."
+    : "Read only. Ask about your mail by date, for example: What mails came on 2026-12-15?")
+    : "Not connected.";
+  $("gmconnect").hidden = !!me.gmail; $("gmoff").hidden = !me.gmail;
+  $("gmup").hidden = !(me.gmail && me.gmail_level !== "write"); $("gmdown").hidden = !(me.gmail && me.gmail_level === "write");
+  mailBar(me.gmail);
+}
+const startGmail = level => async () => {
+  try { const { url } = await api("/gmail/start", { level }); location.href = url; }  // Google's own page opens here
+  catch (error) { $("acctnote").textContent = error.message; }
+};
+$("gmsave").onclick = $("gmdown").onclick = startGmail("read");
+$("gmsavewrite").onclick = $("gmup").onclick = startGmail("write");
+$("gmoff").onclick = async () => {
+  try { await api("/gmail/disconnect", {}); $("acctnote").textContent = "Gmail disconnected."; loadAccount(); }
+  catch (error) { $("acctnote").textContent = error.message; }
+};
+$("ghsave").onclick = async () => {
+  try {
+    await api("/github/connect", { token: $("ghtoken").value.trim() });
+    $("ghtoken").value = ""; $("acctnote").textContent = "GitHub connected.";
+    loadAccount();
+  } catch (error) { $("acctnote").textContent = error.message; }
+};
+$("ghoff").onclick = async () => {
+  try { await api("/github/disconnect", {}); $("acctnote").textContent = "GitHub disconnected."; loadAccount(); }
+  catch (error) { $("acctnote").textContent = error.message; }
+};
+$("account").onclick = async () => {
+  $("acct").hidden = !$("acct").hidden;
+  if (!$("acct").hidden) { closeLists(); hideOthers("acct"); }
+  panelState();
+  if ($("acct").hidden) return;
+  $("acctnote").textContent = "";
+  try { await loadAccount(); } catch (error) { $("acctnote").textContent = error.message; }
+};
+$("saveemail").onclick = async () => {
+  try {
+    const data = await api("/email", { email: $("newemail").value.trim(), password: $("emailpass").value });
+    $("emailpass").value = ""; $("newemail").value = "";
+    $("acctnote").textContent = data.email ? "Saved." : "Email removed.";
+    loadAccount();
+  } catch (error) { $("acctnote").textContent = error.message; }
+};
+async function downloadData(format) {
+  $("acctnote").textContent = "Preparing your file...";
+  try {
+    const reply = await fetch("/account/export", { method: "POST", body: JSON.stringify({ format }),
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token } });
+    if (reply.status === 401) { askLogin(); return; }
+    if (!reply.ok) {
+      const data = await reply.json().catch(() => ({}));
+      throw new Error(typeof data.detail === "string" ? data.detail : "Could not prepare the file.");
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await reply.blob()); link.download = "devmate-my-data." + format;
+    document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
+    $("acctnote").textContent = "Downloaded. Keep the file safe: it holds your chats.";
+  } catch (error) { $("acctnote").textContent = error.message; }
+}
+$("download").onclick = () => downloadData("pdf");
+$("downloadjson").onclick = () => downloadData("json");
+$("delete").onclick = async () => {
+  if (window.thinking) return;
+  if (!confirm("Delete your account for ever? Your chats, files and ratings will be removed. This cannot be undone.")) return;
+  try {
+    await api("/account/delete", { password: $("delpass").value, confirm: $("delconfirm").value.trim() });
+    $("delpass").value = $("delconfirm").value = "";
+    if (window.google) google.accounts.id.disableAutoSelect();
+    askLogin(); $("problem").textContent = "Your account was deleted.";
+  } catch (error) { $("acctnote").textContent = error.message; }
+};
+// Feedback: 1 to 5 stars and some words, for the developer. One review per person; sending again replaces it.
+let myStars = 0;
+const paintStars = () => document.querySelectorAll("#stars button").forEach((b, i) => {
+  b.classList.toggle("on", i < myStars); b.setAttribute("aria-checked", String(i + 1 === myStars));
+});
+for (let n = 1; n <= 5; n++) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = "\u2605"; b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", n + (n === 1 ? " star" : " stars"));
+  b.onclick = () => { myStars = n; paintStars(); $("stars").classList.remove("need"); if ($("fbnote").classList.contains("warn")) { $("fbnote").classList.remove("warn"); $("fbnote").textContent = ""; } };
+  $("stars").append(b);
+}
+$("fbopen").onclick = async () => {
+  $("fb").hidden = !$("fb").hidden;
+  if (!$("fb").hidden) { hideOthers("fb"); closeLists(); }
+  panelState();
+  if ($("fb").hidden) return;
+  $("fbnote").textContent = "";
+  try {
+    const mine = await api("/review/mine", {});
+    myStars = mine.stars; $("fbtext").value = mine.comment; paintStars();
+    if (mine.stars) $("fbnote").textContent = "This is your review. Change it and press Send to update it.";
+  } catch (error) { $("fbnote").textContent = error.message; }
+};
+$("fbsend").onclick = async () => {
+  if (!myStars) {  // make it obvious: shake the stars and say it in plain, bright words
+    $("fbnote").classList.add("warn"); $("fbnote").textContent = "\u2605 Please tap a star (1 to 5) above, then press Send.";
+    $("stars").classList.remove("need"); void $("stars").offsetWidth; $("stars").classList.add("need"); return;
+  }
+  $("fbnote").classList.remove("warn");
+  $("fbsend").disabled = true;
+  try {
+    await api("/review", { stars: myStars, comment: $("fbtext").value });
+    $("fbnote").textContent = "Thank you! The developer will read this.";
+    setTimeout(() => { if (!$("fb").hidden) { $("fb").hidden = true; panelState(); } }, 1200);  // closes by itself after the thanks
+  } catch (error) { $("fbnote").textContent = error.message; }
+  $("fbsend").disabled = false;
+};
+
+// ---- Settings: colour theme, text size and reply language. Saved on this device only. ----
+const THEMES = {
+  purple: { name: "Purple", c1: "#7c5cff", c2: "#16b8d9", c3: "#2b2170", bg1: "#1b1446", bg2: "#05040f", link: "#9ee9ff", rgb: "160, 150, 255", rgb1: "124, 92, 255" },
+  ocean:  { name: "Ocean",  c1: "#2f7bff", c2: "#14c8b8", c3: "#14377a", bg1: "#0f2347", bg2: "#040a14", link: "#8ef0e6", rgb: "140, 180, 255", rgb1: "47, 123, 255" },
+  forest: { name: "Forest", c1: "#22a06b", c2: "#a3c93a", c3: "#0f4d34", bg1: "#0f3326", bg2: "#030d09", link: "#b8f08e", rgb: "150, 230, 180", rgb1: "34, 160, 107" },
+  sunset: { name: "Sunset", c1: "#ff6b6b", c2: "#ffb347", c3: "#7a2b2b", bg1: "#3a1428", bg2: "#0d0408", link: "#ffd29e", rgb: "255, 170, 160", rgb1: "255, 107, 107" },
+};
+const LANGS = [...document.querySelectorAll("#langpick option")].map(o => o.value);  // every language in the list
+const pref = (key, fallback) => { try { return localStorage.getItem("devmate_" + key) || fallback; } catch (error) { return fallback; } };
+const setPref = (key, value) => { try { localStorage.setItem("devmate_" + key, value); } catch (error) { /* private mode: it just will not be remembered */ } };
+function applyTheme(name) {
+  const t = THEMES[name] || THEMES.purple, root = document.documentElement.style;
+  for (const k of ["c1", "c2", "c3", "bg1", "bg2", "link", "rgb", "rgb1"]) root.setProperty("--" + k, t[k]);
+  document.querySelector('meta[name="theme-color"]').content = t.bg1;
+  if (window.setSceneColors) window.setSceneColors(t.c1, t.c2);
+  document.querySelectorAll("#themes button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.theme === name)));
+}
+function applySize(size) {
+  if (size === "large") document.documentElement.style.setProperty("--fs", "19px");
+  else document.documentElement.style.removeProperty("--fs");
+  document.querySelectorAll("#sizes button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.size === size)));
+}
+const replyLanguage = () => { const l = pref("lang", "auto"); return LANGS.includes(l) ? l : "auto"; };
+Object.entries(THEMES).forEach(([key, t]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.theme = key; b.setAttribute("role", "radio"); b.setAttribute("aria-label", t.name + " theme"); b.title = t.name;
+  b.style.background = `linear-gradient(135deg, ${t.c1}, ${t.c2})`;
+  b.onclick = () => { setPref("theme", key); applyTheme(key); flashSaved(); };
+  $("themes").append(b);
+});
+document.querySelectorAll("#sizes button").forEach(b => b.onclick = () => { setPref("size", b.dataset.size); applySize(b.dataset.size); flashSaved(); });
+$("langpick").value = replyLanguage();
+$("langpick").onchange = () => { setPref("lang", $("langpick").value); flashSaved(); };
+applyTheme(pref("theme", "purple")); applySize(pref("size", "normal"));
+
+// ---- The menu under your name (wide screens) ----
+function menu(open) {
+  $("usermenu").hidden = !open; $("userchip").setAttribute("aria-expanded", String(open));
+  if (open) $("usermenu").querySelector("button").focus();
+}
+$("userchip").onclick = () => menu($("usermenu").hidden);
+addEventListener("click", e => { if (!$("usermenu").hidden && !e.target.closest("#usermenu, #userchip")) menu(false); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidden) { menu(false); $("userchip").focus(); } });
+function openPanel(id) {  // from the menu: always open (never toggle shut), and close the others
+  closeLists(); hideOthers(id); $(id).hidden = false; panelState();
+}
+$("m_settings").onclick = () => { menu(false); openPanel("settings"); };
+$("m_lang").onclick = () => { menu(false); openPanel("settings"); $("langpick").focus(); };
+$("m_help").onclick = () => { menu(false); openPanel("help"); };
+$("m_account").onclick = () => { menu(false); if ($("acct").hidden) $("account").click(); };
+$("m_feedback").onclick = () => { menu(false); if ($("fb").hidden) $("fbopen").click(); };
+$("m_logout").onclick = () => { menu(false); $("logout").click(); };
+$("helpfb").onclick = () => { if ($("fb").hidden) $("fbopen").click(); };
+$("chatsearch").oninput = renderChats;
+// ---- Seasons: snow, rain, leaves, petals or a warm glow follow the time of year (north: India). One small text turns it off. ----
+const SEASONS = {
+  christmas: { icon: "\u{1F384}", label: "Snow", kind: "snow" },
+  winter:    { icon: "\u2744\uFE0F", label: "Snow", kind: "snow" },
+  spring:    { icon: "\u{1F338}", label: "Petals", kind: "petals" },
+  summer:    { icon: "\u2600\uFE0F", label: "Sun glow", kind: "glow" },
+  rain:      { icon: "\u{1F327}\uFE0F", label: "Rain", kind: "rain" },
+  autumn:    { icon: "\u{1F342}", label: "Leaves", kind: "leaves" },
+};
+const KINDS = { snow: ["\u2744\uFE0F", "Snow"], rain: ["\u{1F327}\uFE0F", "Rain"], leaves: ["\u{1F342}", "Leaves"],
+                petals: ["\u{1F338}", "Petals"], glow: ["\u2600\uFE0F", "Sun glow"] };
+function seasonFor(d) {  // 1 Dec to 6 Jan Christmas, then winter, spring, summer from 15 March, rain from 1 June, autumn from 16 September
+  const v = (d.getMonth() + 1) * 100 + d.getDate();
+  if (v >= 1201 || v <= 106) return "christmas";
+  if (v <= 215) return "winter"; if (v <= 314) return "spring"; if (v <= 531) return "summer"; if (v <= 915) return "rain";
+  return "autumn";
+}
+const TREE = '<svg viewBox="0 0 22 26" role="img" aria-label="Christmas tree"><path d="M11 1l2 4-2-1-2 1z" fill="#ffd166"/>'
+  + '<path d="M11 3L4 12h4L2 19h6l-3 4h12l-3-4h6l-6-7h4z" fill="#1f9d55"/><rect x="9.5" y="22" width="3" height="3" fill="#8b5a2b"/>'
+  + '<circle class="tw" cx="9" cy="10" r="1.2" fill="#ff5c7a"/><circle class="tw" cx="13" cy="15" r="1.2" fill="#ffd166"/><circle class="tw" cx="8" cy="18" r="1.2" fill="#6ec1ff"/></svg>';
+// Two saved things: which effect ("auto" follows the season, or snow, rain, leaves, petals, glow) and whether it is on.
+// Stopping and starting never forgets the choice. Until the person decides, it is on unless the device asks for less motion.
+(() => {  // an earlier version saved "off" or "season" as the choice
+  const old = pref("fx", "auto");
+  if (old === "off") { setPref("fxon", "0"); setPref("fx", "auto"); } else if (old === "season") { setPref("fxon", "1"); setPref("fx", "auto"); }
+})();
+const fxOff = () => { const on = pref("fxon", ""); return on === "0" || (on === "" && matchMedia("(prefers-reduced-motion: reduce)").matches); };
+const THE = { snow: "the snow", rain: "the rain", leaves: "the falling leaves", petals: "the petals", glow: "the sun glow" };
+const fxEl = { canvas: $("season"), ctx: $("season").getContext("2d"), parts: [], raf: 0, last: 0, kind: "" };
+const pick = list => list[Math.floor(Math.random() * list.length)];
+function newPart(kind, first) {
+  const w = innerWidth, h = innerHeight, x = Math.random() * w, y = first ? Math.random() * h : -12;
+  if (kind === "rain") return { x, y: first ? y : -20, vy: 9 + Math.random() * 6, vx: -1.6, len: 10 + Math.random() * 9 };
+  if (kind === "glow") return { x, y: first ? y : h + 6, vy: -(.15 + Math.random() * .45), vx: (Math.random() - .5) * .3, r: 1 + Math.random() * 2.2, t: Math.random() * 6 };
+  if (kind === "leaves") return { x, y, vy: .6 + Math.random() * 1.1, vx: 0, r: 4 + Math.random() * 4, a: Math.random() * 6, spin: (Math.random() - .5) * .05, sway: Math.random() * 6, col: pick(["#e0852b", "#c2561f", "#d9a441", "#a8431c"]) };
+  if (kind === "petals") return { x, y, vy: .5 + Math.random() * .8, vx: 0, r: 3 + Math.random() * 2.5, a: Math.random() * 6, spin: (Math.random() - .5) * .06, sway: Math.random() * 6, col: pick(["#ffb3c7", "#ff8fb1", "#ffd1dc"]) };
+  return { x, y, vy: .4 + Math.random() * 1.1, vx: 0, r: .8 + Math.random() * 2.2, sway: Math.random() * 6, alpha: .45 + Math.random() * .45 };  // snow
+}
+function fxSize() {
+  const c = fxEl.canvas, dpr = Math.min(devicePixelRatio || 1, 1.5);
+  c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
+  c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px";
+  fxEl.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function fxFrame(now) {
+  const { ctx } = fxEl, k = Math.min(3, (now - (fxEl.last || now)) / 16.7); fxEl.last = now;
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  const kind = fxEl.kind;
+  if (kind === "glow") {  // a soft warm light in the top corner
+    const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 700));
+    g.addColorStop(0, "rgba(255, 190, 80, .22)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  }
+  fxEl.parts.forEach((p, i) => {
+    if (kind === "rain") {
+      p.x += p.vx * k; p.y += p.vy * k;
+      ctx.strokeStyle = "rgba(170, 200, 255, .4)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.vx * 1.2, p.y + p.len); ctx.stroke();
+    } else if (kind === "glow") {
+      p.t += .03 * k; p.x += p.vx * k; p.y += p.vy * k;
+      ctx.fillStyle = `rgba(255, 205, 100, ${.25 + .35 * Math.abs(Math.sin(p.t))})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
+    } else if (kind === "snow") {
+      p.sway += .02 * k; p.x += Math.sin(p.sway) * .5 * k; p.y += p.vy * k;
+      ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
+    } else {  // leaves and petals
+      p.sway += .02 * k; p.a += p.spin * k; p.x += Math.sin(p.sway) * .9 * k; p.y += p.vy * k;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.col; ctx.globalAlpha = .85;
+      ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * .55, 0, 0, 6.3); ctx.fill(); ctx.restore();
+    }
+    if (p.y > innerHeight + 24 || p.y < -30 || p.x < -30 || p.x > innerWidth + 30) fxEl.parts[i] = newPart(kind, false);
+  });
+  fxEl.raf = requestAnimationFrame(fxFrame);
+}
+function fxApply() {
+  const p = pref("fx", "auto"), season = seasonFor(new Date()), auto = SEASONS[season], manual = KINDS[p] ? p : "";
+  const kind = manual || auto.kind, icon = manual ? KINDS[manual][0] : auto.icon, off = fxOff();
+  cancelAnimationFrame(fxEl.raf); fxEl.raf = 0; fxEl.last = 0; fxEl.parts = [];
+  fxEl.canvas.hidden = off; fxEl.ctx.clearRect(0, 0, innerWidth, innerHeight);
+  const tip = (off ? "Start " : "Stop ") + THE[kind];
+  const b = $("seasonbtn");
+  b.hidden = false; b.classList.toggle("on", !off); b.dataset.tip = tip; b.setAttribute("aria-label", tip); b.setAttribute("aria-pressed", String(!off));
+  b.innerHTML = !manual && season === "christmas" ? TREE : `<span class="em" aria-hidden="true">${icon}</span>`;  // a small tree at Christmas
+  const link = $("seasonlink"); link.hidden = false; link.textContent = `${icon} ${tip}`;
+  $("fxpick").value = off ? "off" : (manual || "auto");
+  if (off) return;
+  fxSize();
+  const n = Math.min(kind === "rain" ? 160 : 110, Math.round(innerWidth * innerHeight / (kind === "rain" ? 9000 : 16000)));
+  for (let i = 0; i < n; i++) fxEl.parts.push(newPart(kind, true));
+  fxEl.kind = kind; fxEl.raf = requestAnimationFrame(fxFrame);
+}
+const fxToggle = () => { setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved(); };
+$("seasonbtn").onclick = $("seasonlink").onclick = fxToggle;
+$("fxpick").onchange = () => {  // choosing an effect turns it on; "Off" only turns it off, so the choice is kept
+  const v = $("fxpick").value;
+  if (v === "off") setPref("fxon", "0"); else { setPref("fx", v); setPref("fxon", "1"); }
+  fxApply(); flashSaved();
+};
+addEventListener("resize", () => { if (fxEl.raf) { fxSize(); } });
+let savedTimer = 0;
+function flashSaved() {
+  $("savednote").textContent = "\u2714 Saved on this device";
+  clearTimeout(savedTimer); savedTimer = setTimeout(() => { $("savednote").textContent = "Every change is saved by itself."; }, 3000);
+}
+$("settingsdone").onclick = () => { hideOthers(""); panelState(); };
+document.querySelectorAll("#acct .x, #fb .x, #settings .x, #help .x").forEach(b => b.onclick = () => { hideOthers(""); panelState(); });
+addEventListener("keydown", e => {  // Escape closes an open panel too (the menu and the photo viewer handle their own Escape)
+  if (e.key === "Escape" && $("usermenu").hidden && PANELS.some(id => !$(id).hidden)) { hideOthers(""); panelState(); }
+});
+$("settingsopen").onclick = () => openPanel("settings");
+$("helpopen").onclick = () => openPanel("help");
+fxApply();
+
+$("new").onclick = () => openChat(newId());
+$("list").onclick = () => {
+  if (wide.matches) return;  // the sidebar already shows the list
+  hideOthers("");
+  $("chats").hidden = $("docs").hidden = !$("chats").hidden;
+  panelState();
+  if (!$("chats").hidden) { listChats(); listDocs(); }
+};
+const CODE = /\.(py|js|ts|java|c|cpp|html|css)$/i;  // these go into the code box; the rest are uploaded
+const photos = [];  // pictures waiting to go with the next message: { url (to show), data (to send) }
+const MAX_PHOTOS = 3;
+let video = null;  // a video waiting to be asked about: { name, poster (a small still frame), play (a URL that plays it in this tab) }. The server keeps the bytes for a short while, for Gemini.
+let lastVideoName = "", lastVideoPlay = "", lastVideoPoster = "";  // so a later question in the same chat still shows and can replay which video it is about, without re-attaching
+function drawTray() {
+  $("tray").replaceChildren(); $("tray").hidden = !photos.length && !video;
+  if (video) {
+    const chip = document.createElement("div"), label = document.createElement("span"), x = document.createElement("button");
+    chip.className = "vchip"; label.textContent = "\u{1F3AC} " + video.name;
+    x.type = "button"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Remove this video"); x.title = "Remove";
+    x.onclick = () => { if (video.play) URL.revokeObjectURL(video.play); video = null; lastVideoName = ""; drawTray(); api("/video/clear", {}).catch(() => {}); };
+    chip.append(label, x); $("tray").append(chip);
+  }
+  photos.forEach((photo, i) => {
+    const wrap = document.createElement("div"), img = document.createElement("img"), x = document.createElement("button");
+    wrap.className = "thumb"; img.src = photo.url; img.alt = "Photo " + (i + 1); img.title = "Click to see it large";
+    x.type = "button"; x.textContent = "\u00d7"; x.setAttribute("aria-label", "Remove this photo"); x.title = "Remove";
+    x.onclick = () => { photos.splice(i, 1); drawTray(); };
+    wrap.append(img, x); $("tray").append(wrap);
+  });
+  grow();
+}
+// Smaller pictures are quicker and cheaper to send, and the text in them stays readable.
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), source = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale)); canvas.height = Math.max(1, Math.round(img.height * scale));
+      const pen = canvas.getContext("2d");
+      pen.fillStyle = "#fff"; pen.fillRect(0, 0, canvas.width, canvas.height);  // transparent parts become white
+      pen.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(source);
+      resolve(canvas.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(source); reject(new Error("not a picture")); };
+    img.src = source;
+  });
+}
+async function addPhoto(file) {
+  if (photos.length >= MAX_PHOTOS) { show("ai error", "You can add up to " + MAX_PHOTOS + " photos to one message."); return; }
+  try {
+    const url = await shrink(file);
+    if (photos.length >= MAX_PHOTOS) return;
+    photos.push({ url, data: url.split(",")[1] }); drawTray();
+  } catch (error) { show("ai error", "Could not read that picture. Try a PNG, JPEG or WebP photo."); }
+}
+const VIDEO = /\.(mp4|mov|m4v|webm)$/i, MAX_VIDEO = 14_000_000;
+// A still picture from partway through the video, so the attached clip looks like something, not just a name.
+function poster(file) {
+  return new Promise(resolve => {
+    const vid = document.createElement("video"), play = URL.createObjectURL(file);
+    vid.muted = true; vid.playsInline = true; vid.preload = "metadata"; vid.src = play;
+    const give = img => resolve({ poster: img, play });
+    vid.onloadedmetadata = () => { vid.currentTime = Math.min(0.3, (vid.duration || 1) / 2); };
+    vid.onseeked = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = vid.videoWidth || 160; canvas.height = vid.videoHeight || 160;
+        canvas.getContext("2d").drawImage(vid, 0, 0, canvas.width, canvas.height);
+        give(canvas.toDataURL("image/jpeg", 0.8));
+      } catch (error) { give(""); }  // a format the browser cannot draw: still playable, just no still frame
+    };
+    vid.onerror = () => give("");
+    setTimeout(() => give(""), 4000);  // never leave the attach button stuck on a broken file
+  });
+}
+async function addVideo(file) {
+  if (file.size > MAX_VIDEO) {
+    show("ai error", "That video is over 14 MB (about a minute). Trim it or save it at lower quality, then attach it again.");
+    return;
+  }
+  const note = show("ai", `Adding ${file.name.slice(0, 50)}...`);
+  try {
+    const [data, pic] = await Promise.all([sendFile(file, "/video"), poster(file)]);
+    video = { name: data.name, poster: pic.poster, play: pic.play }; drawTray(); note.remove();
+    $("message").focus();
+  } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
+}
+async function sendFile(file, path = "/upload") {
+  const form = new FormData(); form.append("file", file);
+  const reply = await fetch(path, { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
+  if (reply.status === 401) askLogin();
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not upload that file.");
+  return data;
+}
+async function takeFile(file) {
+  if (!file) return;
+  if (file.type.startsWith("image/")) return addPhoto(file);  // pictures go with your next message
+  if (file.type.startsWith("video/") || VIDEO.test(file.name)) return addVideo(file);  // so does one video
+  if (window.thinking) return;
+  if (CODE.test(file.name)) {
+    const text = await file.text();
+    const room = 20000 - $("message").value.length - 40;
+    if (text.length > room) show("ai error", "That code file is too long. The limit is about 15,000 characters.");
+    else $("message").value = ($("message").value.trim() + "\n\n```\n" + text.trimEnd() + "\n```\n").trimStart();
+    grow(); $("message").focus();
+    return;
+  }
+  const note = show("ai", `Reading ${file.name.slice(0, 60)}... (scans and large files can take a few minutes)`);
+  window.thinking = true;
+  try {
+    const data = await sendFile(file);
+    note.textContent = `Ready: ${data.name}. Ask me about it.` + (data.note ? `\n${data.note}` : "");
+    if (!$("docs").hidden) listDocs();
+  } catch (error) { note.className = "msg ai error"; note.textContent = error.message; }
+  window.thinking = false;
+}
+$("attach").onchange = async e => { const list = [...e.target.files]; e.target.value = ""; for (const file of list) await takeFile(file); };
+// A whole folder: every supported file inside it is uploaded one after another. Hidden folders and
+// program folders (node_modules, .git, ...) are skipped, and pictures are not sent (they go with a message).
+const FOLDER_TYPES = /\.(pdf|docx|pptx|xlsx|csv|tsv|txt|md|json|zip)$/i, SKIP_DIRS = /(^|\/)(\.[^/]+|node_modules|__pycache__|venv|\.venv|dist|build)\//;
+// + Attach: on a computer it offers Files or A whole folder; on a phone (no folder picking) it opens the files directly.
+// A folder can also be dragged onto the message box.
+const canFolder = !matchMedia("(pointer: coarse)").matches;
+document.body.append($("attachmenu"));  // outside the animated message box, so "fixed" means the screen
+function closeMenu() { $("attachmenu").hidden = true; }
+$("attachbtn").onclick = e => {
+  e.stopPropagation();
+  if (!canFolder) { $("attach").click(); return; }
+  const menu = $("attachmenu"), box = $("attachbtn").getBoundingClientRect();
+  menu.hidden = !menu.hidden;
+  menu.style.left = Math.max(8, box.left) + "px"; menu.style.bottom = (innerHeight - box.top + 8) + "px";
+  if (!menu.hidden) $("pickfiles").focus();
+};
+$("pickfiles").onclick = () => { closeMenu(); $("attach").click(); };
+$("pickfolder").onclick = () => { closeMenu(); $("folder").click(); };
+document.addEventListener("click", closeMenu);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+$("folder").onchange = e => { const all = [...e.target.files]; e.target.value = ""; takeFolder(all); };
+async function takeFolder(all) {
+  const path = f => f.webkitRelativePath || f.dropPath || f.name;
+  const chosen = all.filter(f => FOLDER_TYPES.test(f.name) && !SKIP_DIRS.test(path(f)));
+  if (!chosen.length) { show("ai error", "No PDF, Word, PowerPoint, Excel, CSV or text files were found in that folder."); return; }
+  const left = chosen.length > 20 ? chosen.slice(0, 20) : chosen;
+  const skipped = all.length - left.length;
+  const note = show("ai", `Uploading ${left.length} files from the folder...` + (chosen.length > 20 ? " (DevMate keeps 20 files, so only the first 20 are used.)" : ""));
+  let done = 0, failed = [];
+  if (window.thinking) return;
+  window.thinking = true;
+  for (const file of left) {
+    try { await sendFile(file); done++; } catch (error) { failed.push(file.name + ": " + error.message); }
+    note.textContent = `Uploaded ${done} of ${left.length}...`;
+  }
+  note.textContent = `Folder done: ${done} of ${left.length} files are ready. ${skipped > 0 ? skipped + " other files (pictures, code, hidden or program folders) were skipped. " : ""}Ask me about them.`
+    + (failed.length ? "\nCould not read:\n" + failed.join("\n") : "");
+  window.thinking = false;
+  if (!$("docs").hidden) listDocs();
+}
+// Reads a dragged folder (and the folders inside it) into a plain list of files.
+async function walk(entry, where, out) {
+  if (out.length > 400) return;  // enough; the page only keeps 20 files anyway
+  if (entry.isFile) {
+    const file = await new Promise(ok => entry.file(ok, () => ok(null)));
+    if (file) { file.dropPath = where + entry.name; out.push(file); }
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise(ok => reader.readEntries(ok, () => ok([])));
+      if (!batch.length) break;
+      for (const child of batch) await walk(child, where + entry.name + "/", out);
+    }
+  }
+}
+// Ctrl+V with a screenshot or copied picture. Copied text (even from Excel or Word) still pastes as text.
+$("message").addEventListener("paste", e => {
+  const files = [...(e.clipboardData ? e.clipboardData.files : [])];
+  if (!files.length || e.clipboardData.getData("text/plain")) return;
+  e.preventDefault(); files.forEach(takeFile);
+});
+const composer = document.querySelector(".box");
+["dragenter", "dragover"].forEach(type => composer.addEventListener(type, e => {
+  if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); composer.classList.add("drop"); }
+}));
+composer.addEventListener("dragleave", () => composer.classList.remove("drop"));
+composer.addEventListener("drop", async e => {
+  e.preventDefault(); composer.classList.remove("drop");
+  const entries = [...e.dataTransfer.items || []].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.some(x => x.isDirectory)) {  // a folder was dropped
+    const files = [];
+    for (const entry of entries) await walk(entry, "", files);
+    takeFolder(files);
+    return;
+  }
+  for (const file of [...e.dataTransfer.files]) await takeFile(file);
+});
+// Photo viewer: click a photo to see it large. Zoom with the buttons, the mouse wheel, double-click or
+// double-tap, or by pinching. Drag to move around a zoomed photo. Esc, Close or a click outside closes it.
+const view = { scale: 1, x: 0, y: 0 }, pointers = new Map();
+const stage = $("stage"), big = $("big"), vidbig = $("vidbig");
+let pinch = 0, moved = false, lastTap = [0, 0, 0];
+function paint() {
+  if (view.scale <= 1) { view.x = view.y = 0; }
+  else {  // keep the photo from being dragged out of sight
+    const mx = Math.max(0, (big.clientWidth * view.scale - stage.clientWidth) / 2);
+    const my = Math.max(0, (big.clientHeight * view.scale - stage.clientHeight) / 2);
+    view.x = Math.min(mx, Math.max(-mx, view.x)); view.y = Math.min(my, Math.max(-my, view.y));
+  }
+  big.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  $("zreset").textContent = Math.round(view.scale * 100) + "%";
+  stage.style.cursor = view.scale > 1 ? "grab" : "default";
+}
+// px, py: the spot that should stay still while zooming, measured from the middle of the stage
+function zoomTo(next, px = 0, py = 0) {
+  next = Math.min(6, Math.max(1, next));
+  view.x = px - (px - view.x) * (next / view.scale);
+  view.y = py - (py - view.y) * (next / view.scale);
+  view.scale = next; paint();
+}
+function fromMiddle(x, y) { const r = stage.getBoundingClientRect(); return [x - r.left - r.width / 2, y - r.top - r.height / 2]; }
+function setZoomBar(on) { ["zout", "zreset", "zin"].forEach(id => $(id).hidden = !on); }  // the Close button in #vbar always stays
+function openViewer(src) {
+  big.hidden = false; vidbig.hidden = true;
+  big.src = src; view.scale = 1; view.x = view.y = 0; pointers.clear();
+  setZoomBar(true); $("viewer").hidden = false; paint(); $("vclose").focus();
+}
+// name: just for the dialog's label; a video with no playable copy (the tab was reloaded) says so instead of opening empty.
+function openVideoViewer(src, name) {
+  if (!src) { show("ai error", "That video is only remembered while this page stays open. Attach it again to watch it."); return; }
+  big.hidden = true; vidbig.hidden = false; vidbig.src = src;
+  $("viewer").setAttribute("aria-label", name || "Video"); setZoomBar(false);
+  $("viewer").hidden = false; vidbig.currentTime = 0; vidbig.play().catch(() => {}); $("vclose").focus();
+}
+function closeViewer() {
+  $("viewer").hidden = true; big.removeAttribute("src"); big.hidden = false; pointers.clear(); pinch = 0;
+  vidbig.pause(); vidbig.removeAttribute("src"); vidbig.load(); vidbig.hidden = true;
+  $("viewer").setAttribute("aria-label", "Photo viewer");
+}
+big.onload = paint;
+document.addEventListener("click", e => {
+  const img = e.target.closest(".photos img, .thumb img");
+  if (img) openViewer(img.src);
+  const thumb = e.target.closest(".vthumb");
+  if (thumb) openVideoViewer(thumb.dataset.play, thumb.dataset.name);
+});
+stage.addEventListener("wheel", e => {
+  e.preventDefault();
+  const [px, py] = fromMiddle(e.clientX, e.clientY);
+  zoomTo(view.scale * Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.002), px, py);  // more turn, more zoom
+}, { passive: false });
+const gap = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+stage.addEventListener("pointerdown", e => {
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  try { stage.setPointerCapture(e.pointerId); } catch (error) { /* not needed everywhere */ }
+  if (pointers.size === 1) moved = false;
+  pinch = pointers.size === 2 ? gap() : 0;
+});
+stage.addEventListener("pointermove", e => {
+  if (!pointers.has(e.pointerId)) return;
+  const [ox, oy] = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2) {  // two fingers: pinch
+    const now = gap(), [a, b] = [...pointers.values()];
+    if (pinch) { const [px, py] = fromMiddle((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); zoomTo(view.scale * now / pinch, px, py); }
+    pinch = now; moved = true; return;
+  }
+  if (Math.abs(e.clientX - ox) + Math.abs(e.clientY - oy) > 1) moved = true;
+  if (view.scale > 1) { view.x += e.clientX - ox; view.y += e.clientY - oy; paint(); }
+});
+function lift(e) {
+  const wasOne = pointers.size === 1;
+  pointers.delete(e.pointerId); pinch = 0;
+  if (!wasOne || moved || e.type === "pointercancel") return;
+  const now = Date.now(), [t, x, y] = lastTap;  // a quick second tap in the same place zooms
+  if (now - t < 350 && Math.hypot(e.clientX - x, e.clientY - y) < 30) {
+    const [px, py] = fromMiddle(e.clientX, e.clientY);
+    zoomTo(view.scale > 1 ? 1 : 2.5, px, py); lastTap = [0, 0, 0];
+  } else lastTap = [now, e.clientX, e.clientY];
+}
+stage.addEventListener("pointerup", lift);
+stage.addEventListener("pointercancel", lift);
+stage.addEventListener("click", e => { if (e.target === stage && !moved) closeViewer(); });  // outside the photo
+$("zin").onclick = () => zoomTo(view.scale * 1.5);
+$("zout").onclick = () => zoomTo(view.scale / 1.5);
+$("zreset").onclick = () => zoomTo(1);
+$("vclose").onclick = closeViewer;
+document.addEventListener("keydown", e => {
+  if ($("viewer").hidden) return;
+  if (e.key === "Escape") closeViewer();
+  if (e.key === "+" || e.key === "=") zoomTo(view.scale * 1.5);
+  if (e.key === "-") zoomTo(view.scale / 1.5);
+});
+start();
+</script>
+<script type="module">
+// 3D background. If it cannot load, the chat still works.
+try {
+  const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  document.body.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.z = 7;
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 1),
+    new THREE.MeshBasicMaterial({ color: 0x7c5cff, wireframe: true, transparent: true, opacity: .45 }));
+  const inner = new THREE.Mesh(new THREE.TorusKnotGeometry(.8, .22, 100, 12),
+    new THREE.MeshBasicMaterial({ color: 0x16b8d9, wireframe: true, transparent: true, opacity: .3 }));
+  const points = new Float32Array(1800).map(() => (Math.random() - .5) * 22);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(points, 3));
+  const stars = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xaab4ff, size: .045 }));
+  scene.add(core, inner, stars);
+  window.setSceneColors = (a, b) => { core.material.color.set(a); inner.material.color.set(b); };
+  { const css = getComputedStyle(document.documentElement); window.setSceneColors(css.getPropertyValue("--c1").trim(), css.getPropertyValue("--c2").trim()); }
+  // On a wide screen the shape sits in the middle of the area beside the sidebar, not of the whole window.
+  const work = document.getElementById("work");
+  const resize = () => {
+    const sideOn = work && getComputedStyle(document.getElementById("side")).display !== "contents" && !document.querySelector("main").hidden;
+    const left = sideOn ? Math.round(work.getBoundingClientRect().left) : 0, width = Math.max(1, innerWidth - left);
+    renderer.setSize(width, innerHeight);
+    renderer.domElement.style.left = left + "px"; renderer.domElement.style.right = "auto";
+    camera.aspect = width / innerHeight; camera.updateProjectionMatrix();
+  };
+  addEventListener("resize", resize); resize();
+  if (window.ResizeObserver && work) new ResizeObserver(resize).observe(work);  // also when you log in or out
+  let x = 0, y = 0;
+  addEventListener("pointermove", e => { x = e.clientX / innerWidth - .5; y = e.clientY / innerHeight - .5; });
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  renderer.setAnimationLoop(() => {
+    const speed = still ? 0 : window.thinking ? .02 : .003;
+    core.rotation.x += speed; core.rotation.y += speed * 1.3;
+    inner.rotation.x -= speed * 2; inner.rotation.z += speed;
+    stars.rotation.y += speed * .2;
+    camera.position.x += (x * 2 - camera.position.x) * .04;
+    camera.position.y += (-y * 2 - camera.position.y) * .04;
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+  });
+} catch (error) { console.log("3D background not available", error); }
+</script>
+</body>
+</html>
