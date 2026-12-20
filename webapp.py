@@ -887,7 +887,11 @@ def create_app(model, database, access_code="", google_client_id="", daily_limit
 
     @app.get("/")
     def home():
-        return FileResponse(HERE / "static" / "index.html")
+        # No caching: this page is the only way a browser/PWA/APK gets fresh JS. Without this, an
+        # installed app or a browser can keep running an old cached copy for a long time even after
+        # a new version is deployed and shows as Live.
+        return FileResponse(HERE / "static" / "index.html",
+                             headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
 
     @app.get("/manifest.webmanifest")
     def manifest():
