@@ -1377,6 +1377,7 @@ addEventListener("click", e => { if (!$("usermenu").hidden && !e.target.closest(
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidden) { menu(false); $("userchip").focus(); } });
 function openPanel(id) {  // from the menu: always open (never toggle shut), and close the others
   closeLists(); hideOthers(id); $(id).hidden = false; panelState();
+  $(id).scrollTop = 0;  // always start at the top, even if an earlier visit scrolled it down (e.g. to Delete account)
 }
 $("m_settings").onclick = () => { menu(false); openPanel("settings"); };
 $("m_lang").onclick = () => { menu(false); openPanel("settings"); $("langpick").focus(); };
