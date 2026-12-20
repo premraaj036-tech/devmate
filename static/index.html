@@ -996,13 +996,13 @@ function voiceCommand(said) {
     const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, to: 2, too: 2, for: 4, won: 1 };
     for (let i = 0; i < words.length - 1; i++) {
       const n = NUM[words[i]] || (/^[1-5]$/.test(words[i]) && Number(words[i]));
-      if (n && (words[i + 1] === "star" || words[i + 1] === "stars")) {
+      if (n && ["star", "stars", "start", "starts"].includes(words[i + 1])) {  // "start"/"starts": a very common mishearing of "star(s)"
         document.querySelectorAll("#stars button")[n - 1].click(); return true;
       }
     }
     // Going up or down one star at a time, or taking the rating off altogether. Kept to short phrases only,
     // so dictating a real sentence that happens to use the word "rating" or "clear" is never mistaken for this.
-    if (words.length <= 6 && any("star", "stars", "rating", "score")) {
+    if (words.length <= 6 && any("star", "stars", "start", "starts", "rating", "score")) {  // "start(s)" is a common mishearing of "star(s)"
       if (any("remove", "clear", "take", "reset")) { myStars = 0; paintStars(); return true; }
       if (any("less", "fewer", "down", "lower", "decrease", "minus")) {  // "remove a star" is handled above as clearing the rating entirely
         myStars = Math.max(0, myStars - 1);
