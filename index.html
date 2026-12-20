@@ -1043,6 +1043,15 @@ function voiceCommand(said) {
   if (any("open", "show") && any("account", "accounts", "profile")) { openPanel("acct"); return true; }
   if (any("open", "show") && has("feedback")) { openPanel("fb"); return true; }
   if (any("open", "show") && has("help")) { openPanel("help"); return true; }
+  // Just the bare word on its own ("account", "settings"...), Alexa-style, with no "open"/"show" said at
+  // all: also opens it. Kept to very short utterances only, so a real sentence that happens to use one
+  // of these words (e.g. "what's in my account") is never hijacked.
+  if (words.length <= 2) {
+    if (any("account", "accounts", "profile")) { openPanel("acct"); return true; }
+    if (any("settings", "setting")) { openPanel("settings"); return true; }
+    if (has("feedback")) { openPanel("fb"); return true; }
+    if (has("help")) { openPanel("help"); return true; }
+  }
   if (has("chat") && any("new", "naya", "nayi", "nai")) { $("new").click(); return true; }
   if ((has("log") && has("out")) || (has("sign") && has("out")) || has("logout")) { $("logout").click(); return true; }
   const theme = words.map(wantTheme).find(Boolean);
