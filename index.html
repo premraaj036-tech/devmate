@@ -1387,6 +1387,10 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidd
 function openPanel(id) {  // from the menu: always open (never toggle shut), and close the others
   closeLists(); hideOthers(id); $(id).hidden = false; panelState();
   $(id).scrollTop = 0;  // always start at the top, even if an earlier visit scrolled it down (e.g. to Delete account)
+  // The Account panel's email/GitHub/Gmail sections start hidden in the HTML and only get filled in and
+  // shown by loadAccount(). The real name/menu button already called it before; voice commands (and any
+  // other caller of openPanel) must too, or those sections stay invisible no matter how far you scroll.
+  if (id === "acct") { $("acctnote").textContent = ""; loadAccount().catch(error => { $("acctnote").textContent = error.message; }); }
 }
 $("m_settings").onclick = () => { menu(false); openPanel("settings"); };
 $("m_lang").onclick = () => { menu(false); openPanel("settings"); $("langpick").focus(); };
