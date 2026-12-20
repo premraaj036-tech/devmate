@@ -1000,6 +1000,21 @@ function voiceCommand(said) {
         document.querySelectorAll("#stars button")[n - 1].click(); return true;
       }
     }
+    // Going up or down one star at a time, or taking the rating off altogether. Kept to short phrases only,
+    // so dictating a real sentence that happens to use the word "rating" or "clear" is never mistaken for this.
+    if (words.length <= 6 && any("star", "stars", "rating", "score")) {
+      if (any("remove", "clear", "take", "reset")) { myStars = 0; paintStars(); return true; }
+      if (any("less", "fewer", "down", "lower", "decrease", "minus")) {  // "remove a star" is handled above as clearing the rating entirely
+        myStars = Math.max(0, myStars - 1);
+        if (myStars) document.querySelectorAll("#stars button")[myStars - 1].click(); else paintStars();
+        return true;
+      }
+      if (any("more", "up", "higher", "increase", "add", "plus")) {
+        myStars = Math.min(5, myStars + 1 || 1);
+        document.querySelectorAll("#stars button")[myStars - 1].click();
+        return true;
+      }
+    }
     if (any("delete", "clear", "erase") && !any("star", "stars")) {  // said something wrong: wipe the box and start again
       $("fbtext").value = ""; $("fbnote").classList.remove("warn"); $("fbnote").textContent = "Cleared. Say what you want to write.";
       return true;
