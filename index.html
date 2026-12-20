@@ -966,8 +966,12 @@ function voiceCommand(said) {
   const all = (...ws) => ws.every(has);
 
   if (!$("acct").hidden) {
+    // "GitHub" is a single odd word for speech-to-text, so it very often comes back as two ordinary
+    // words instead ("get up", "get hub", "git up") rather than being misspelled slightly like most words.
+    const github = has("github") || has("getup") || all("get", "up") || all("get", "hub") || all("git", "up")
+      || all("git", "hub") || has("git");
     // Disconnecting GitHub or Gmail is reversible (you can always reconnect), so voice can do it directly.
-    if (any("disconnect", "remove", "unlink") && has("github") && !$("ghoff").hidden) { $("ghoff").click(); return true; }
+    if (any("disconnect", "remove", "unlink") && github && !$("ghoff").hidden) { $("ghoff").click(); return true; }
     if (any("disconnect", "remove", "unlink") && has("gmail") && !$("gmoff").hidden) { $("gmoff").click(); return true; }
     // Connecting Gmail only opens Google's own sign-in popup, nothing secret is said out loud, so this is safe too.
     if (any("connect", "add", "allow") && has("gmail")) {
@@ -976,7 +980,7 @@ function voiceCommand(said) {
       if (btn && !btn.hidden) { btn.click(); return true; }
     }
     // Connecting GitHub needs a secret token pasted in by hand; voice only points you to the box, never fills it.
-    if (any("connect", "add") && has("github") && !$("ghconnect").hidden) {
+    if (any("connect", "add") && github && !$("ghconnect").hidden) {
       $("ghtoken").scrollIntoView({ block: "center" }); $("ghtoken").focus();
       $("acctnote").textContent = "Paste your GitHub token in the box, then press Connect GitHub.";
       return true;
