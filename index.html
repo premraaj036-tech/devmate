@@ -53,9 +53,8 @@
         box-shadow: 0 24px 60px rgba(110, 80, 255, .35), 0 8px 0 rgba(30, 20, 90, .9); animation: in .4s ease-out; }
   #gbutton { display: flex; justify-content: center; }
   .note a { color: var(--link); }
-  #whobar { display: flex; align-items: center; gap: 12px; font-size: 12px; }
-  #whobar a { color: var(--link); }
-  #whobar .link { font-size: 12px; padding: 2px; }
+  #whobar { display: none; }  /* replaced everywhere by the name-menu / phone hamburger menu below */
+  #phonemenu { width: 40px; padding: 0; font-size: 18px; line-height: 1; }
   #acct, #fb { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; padding: 14px;
         border-radius: 16px; border: 1px solid rgba(var(--rgb), .35); background: rgba(13, 10, 36, .92); font-size: 14px; }
   #acct h3, #fb h3 { font-size: 15px; }
@@ -99,7 +98,17 @@
   main.landing #chat { display: none; }
   main.landing #hero { display: block; margin-bottom: 14px; }
 
-  #userchip, #usermenu, #chatsearch { display: none; }
+  #userchip, #chatsearch { display: none; }
+  /* The name-menu's list of items: same look whether it's opened from the name chip (wide screens)
+     or the phone's hamburger button. Only its position differs (set below, and overridden for wide). */
+  #usermenu:not([hidden]) { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 14px;
+        background: #1d1650; border: 1px solid rgba(var(--rgb), .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
+        z-index: 20; position: fixed; top: 54px; right: 12px; width: min(240px, calc(100% - 24px)); }
+  #usermenu .mhead { font-size: 13px; opacity: .7; padding: 6px 10px 8px; overflow: hidden; text-overflow: ellipsis; }
+  #usermenu button, #usermenu a { display: block; width: 100%; text-align: left; background: none; box-shadow: none; border-radius: 8px;
+        padding: 9px 10px; color: #eef; font-size: 14px; text-decoration: none; }
+  #usermenu button:hover, #usermenu a:hover, #usermenu button:focus-visible, #usermenu a:focus-visible { background: rgba(var(--rgb1), .3); }
+  #usermenu hr { border: 0; border-top: 1px solid rgba(var(--rgb), .25); margin: 4px 2px; }
   /* a small close button in the corner of every panel; it stays in view while the panel scrolls */
   .x { position: sticky; top: 0; align-self: flex-end; flex: none; width: 30px; height: 30px; margin: 0 0 -38px; padding: 0; z-index: 3;
         border-radius: 50%; font-size: 14px; line-height: 1; color: #dde; background: rgba(var(--rgb1), .35); box-shadow: none; border: 1px solid rgba(var(--rgb), .4); }
@@ -137,7 +146,6 @@
   /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
   @media (min-width: 900px) {
     #seasonbtn:not([hidden]) { display: inline-flex; }
-    #whobar #seasonlink { display: none; }
     main { max-width: none; margin: 0; flex-direction: row; gap: 0; padding: 0; perspective: none; }
     #side { position: relative; display: flex; flex-direction: column; flex: none; width: 280px; height: 100%; padding: 16px 12px 12px; gap: 8px;
             background: rgba(7, 5, 22, .8); border-right: 1px solid rgba(var(--rgb), .18); overflow: hidden; }
@@ -159,21 +167,15 @@
     #chats .row:hover button:last-child, #chats .row:focus-within button:last-child { opacity: 1; }
     #docs { order: 4; display: flex; max-height: 26vh; padding: 4px 6px; font-size: 13px; border-top: 1px solid rgba(var(--rgb), .18); }
     #docs .row button { padding: 4px 8px; font-size: 12px; }
-    #whobar, #logout { display: none; }  /* these now live in the menu under your name */
+    #logout, #phonemenu, #seasonlink { display: none; }  /* these now live in the menu under your name / the fixed season icon */
     #userchip { order: 6; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px;
                 background: none; box-shadow: none; border-top: 1px solid rgba(var(--rgb), .18); border-radius: 0 0 12px 12px; text-align: left; }
     #userchip:hover, #userchip[aria-expanded="true"] { background: rgba(var(--rgb1), .22); }
     #userchip .av { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
                     background: linear-gradient(135deg, var(--c1), var(--c2)); }
     #userchip #chipname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #usermenu { position: absolute; left: 10px; right: 10px; bottom: 62px; z-index: 20; flex-direction: column; gap: 2px; padding: 8px;
-                border-radius: 14px; background: #1d1650; border: 1px solid rgba(var(--rgb), .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .55); }
-    #usermenu:not([hidden]) { display: flex; }
-    #usermenu .mhead { font-size: 13px; opacity: .7; padding: 6px 10px 8px; overflow: hidden; text-overflow: ellipsis; }
-    #usermenu button, #usermenu a { display: block; width: 100%; text-align: left; background: none; box-shadow: none; border-radius: 8px;
-                padding: 9px 10px; color: #eef; font-size: 14px; text-decoration: none; }
-    #usermenu button:hover, #usermenu a:hover, #usermenu button:focus-visible, #usermenu a:focus-visible { background: rgba(var(--rgb1), .3); }
-    #usermenu hr { border: 0; border-top: 1px solid rgba(var(--rgb), .25); margin: 4px 2px; }
+    /* on wide screens the menu hangs off the name chip at the bottom of the sidebar, not the phone position */
+    #usermenu:not([hidden]) { position: absolute; left: 10px; right: 10px; top: auto; bottom: 62px; width: auto; }
     main.landing header { position: static; }
     main.landing #work { justify-content: center; }
     main.landing.panel #work { justify-content: flex-start; }
@@ -318,13 +320,13 @@
 <main hidden>
  <aside id="side">
   <header><h1>DevMate</h1><div class="row">
+    <button id="phonemenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button>
     <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
     <button id="logout" type="button">Log out</button></div></header>
   <div id="whobar"><span id="who"></span><button id="account" type="button" class="link">Account</button>
     <button id="fbopen" type="button" class="link">Feedback</button>
     <button id="settingsopen" type="button" class="link">Settings</button>
     <button id="helpopen" type="button" class="link">Help</button>
-    <button id="seasonlink" type="button" class="link" hidden></button>
     <a href="/privacy" target="_blank" rel="noopener">Privacy</a></div>
   <input id="chatsearch" type="search" placeholder="Search chats" aria-label="Search your chats" autocomplete="off" maxlength="60">
   <div id="chats" hidden></div>
@@ -334,6 +336,7 @@
     <button type="button" role="menuitem" id="m_settings">&#9881; Settings</button>
     <button type="button" role="menuitem" id="m_lang">&#127760; Language</button>
     <button type="button" role="menuitem" id="m_help">? Help</button>
+    <button type="button" role="menuitem" id="seasonlink" hidden></button>
     <hr>
     <button type="button" role="menuitem" id="m_account">Account</button>
     <button type="button" role="menuitem" id="m_feedback">Feedback</button>
@@ -1378,12 +1381,15 @@ applyTheme(pref("theme", "purple")); applySize(pref("size", "normal"));
 
 // ---- The menu under your name (wide screens) ----
 function menu(open) {
-  $("usermenu").hidden = !open; $("userchip").setAttribute("aria-expanded", String(open));
+  $("usermenu").hidden = !open;
+  $("userchip").setAttribute("aria-expanded", String(open));
+  $("phonemenu").setAttribute("aria-expanded", String(open));
   if (open) $("usermenu").querySelector("button").focus();
 }
 $("userchip").onclick = () => menu($("usermenu").hidden);
-addEventListener("click", e => { if (!$("usermenu").hidden && !e.target.closest("#usermenu, #userchip")) menu(false); });
-addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidden) { menu(false); $("userchip").focus(); } });
+$("phonemenu").onclick = () => menu($("usermenu").hidden);  // the phone's hamburger opens the very same menu
+addEventListener("click", e => { if (!$("usermenu").hidden && !e.target.closest("#usermenu, #userchip, #phonemenu")) menu(false); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidden) { menu(false); (wide.matches ? $("userchip") : $("phonemenu")).focus(); } });
 function openPanel(id) {  // from the menu: always open (never toggle shut), and close the others
   closeLists(); hideOthers(id); $(id).hidden = false; panelState();
   $(id).scrollTop = 0;  // always start at the top, even if an earlier visit scrolled it down (e.g. to Delete account)
@@ -1490,7 +1496,8 @@ function fxApply() {
   fxEl.kind = kind; fxEl.raf = requestAnimationFrame(fxFrame);
 }
 const fxToggle = () => { setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved(); };
-$("seasonbtn").onclick = $("seasonlink").onclick = fxToggle;
+$("seasonbtn").onclick = fxToggle;
+$("seasonlink").onclick = () => { fxToggle(); menu(false); };  // it's a menu item now: close the menu like the others do
 $("fxpick").onchange = () => {  // choosing an effect turns it on; "Off" only turns it off, so the choice is kept
   const v = $("fxpick").value;
   if (v === "off") setPref("fxon", "0"); else { setPref("fx", v); setPref("fxon", "1"); }
