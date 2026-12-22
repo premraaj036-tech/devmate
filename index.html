@@ -1426,6 +1426,13 @@ function seasonFor(d) {  // 1 Dec to 6 Jan Christmas, then winter, spring, summe
 const TREE = '<svg viewBox="0 0 22 26" role="img" aria-label="Christmas tree"><path d="M11 1l2 4-2-1-2 1z" fill="#ffd166"/>'
   + '<path d="M11 3L4 12h4L2 19h6l-3 4h12l-3-4h6l-6-7h4z" fill="#1f9d55"/><rect x="9.5" y="22" width="3" height="3" fill="#8b5a2b"/>'
   + '<circle class="tw" cx="9" cy="10" r="1.2" fill="#ff5c7a"/><circle class="tw" cx="13" cy="15" r="1.2" fill="#ffd166"/><circle class="tw" cx="8" cy="18" r="1.2" fill="#6ec1ff"/></svg>';
+// A plain sun emoji (U+2600) falls back to a flat grey/orange dot on devices with no proper emoji font
+// (a common complaint in an Android WebView/APK), so the sun-glow effect gets its own drawn icon too.
+const SUN = '<svg viewBox="0 0 22 26" role="img" aria-label="Sun glow"><circle cx="11" cy="13" r="5" fill="#ffc24b"/>'
+  + '<g stroke="#ffc24b" stroke-width="2" stroke-linecap="round"><line x1="11" y1="2" x2="11" y2="5"/><line x1="11" y1="21" x2="11" y2="24"/>'
+  + '<line x1="0" y1="13" x2="3" y2="13"/><line x1="19" y1="13" x2="22" y2="13"/>'
+  + '<line x1="3.4" y1="5.4" x2="5.5" y2="7.5"/><line x1="16.5" y1="18.5" x2="18.6" y2="20.6"/>'
+  + '<line x1="3.4" y1="20.6" x2="5.5" y2="18.5"/><line x1="16.5" y1="7.5" x2="18.6" y2="5.4"/></g></svg>';
 // Two saved things: which effect ("auto" follows the season, or snow, rain, leaves, petals, glow) and whether it is on.
 // Stopping and starting never forgets the choice. Until the person decides, it is on unless the device asks for less motion.
 (() => {  // an earlier version saved "off" or "season" as the choice
@@ -1454,9 +1461,9 @@ function fxFrame(now) {
   const { ctx } = fxEl, k = Math.min(3, (now - (fxEl.last || now)) / 16.7); fxEl.last = now;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   const kind = fxEl.kind;
-  if (kind === "glow") {  // a soft warm light in the top corner
-    const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 700));
-    g.addColorStop(0, "rgba(255, 190, 80, .22)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
+  if (kind === "glow") {  // a soft warm light in the top corner, kept modest like the other effects' small particles
+    const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 260));
+    g.addColorStop(0, "rgba(255, 190, 80, .14)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, innerWidth, innerHeight);
   }
   fxEl.parts.forEach((p, i) => {
@@ -1486,7 +1493,8 @@ function fxApply() {
   const tip = (off ? "Start " : "Stop ") + THE[kind];
   const b = $("seasonbtn");
   b.hidden = false; b.classList.toggle("on", !off); b.dataset.tip = tip; b.setAttribute("aria-label", tip); b.setAttribute("aria-pressed", String(!off));
-  b.innerHTML = !manual && season === "christmas" ? TREE : `<span class="em" aria-hidden="true">${icon}</span>`;  // a small tree at Christmas
+  // a small tree at Christmas, a drawn sun for the glow effect (emoji fonts render it as a plain dot on some devices), emoji otherwise
+  b.innerHTML = !manual && season === "christmas" ? TREE : kind === "glow" ? SUN : `<span class="em" aria-hidden="true">${icon}</span>`;
   const link = $("seasonlink"); link.hidden = false; link.textContent = `${icon} ${tip}`;
   $("fxpick").value = off ? "off" : (manual || "auto");
   if (off) return;
