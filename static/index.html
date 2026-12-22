@@ -53,9 +53,8 @@
         box-shadow: 0 24px 60px rgba(110, 80, 255, .35), 0 8px 0 rgba(30, 20, 90, .9); animation: in .4s ease-out; }
   #gbutton { display: flex; justify-content: center; }
   .note a { color: var(--link); }
-  #whobar { display: flex; align-items: center; gap: 12px; font-size: 12px; }
-  #whobar a { color: var(--link); }
-  #whobar .link { font-size: 12px; padding: 2px; }
+  #whobar { display: none; }  /* replaced everywhere by the name-menu / phone hamburger menu below */
+  #phonemenu { width: 40px; padding: 0; font-size: 18px; line-height: 1; }
   #acct, #fb { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; padding: 14px;
         border-radius: 16px; border: 1px solid rgba(var(--rgb), .35); background: rgba(13, 10, 36, .92); font-size: 14px; }
   #acct h3, #fb h3 { font-size: 15px; }
@@ -99,7 +98,17 @@
   main.landing #chat { display: none; }
   main.landing #hero { display: block; margin-bottom: 14px; }
 
-  #userchip, #usermenu, #chatsearch { display: none; }
+  #userchip, #chatsearch { display: none; }
+  /* The name-menu's list of items: same look whether it's opened from the name chip (wide screens)
+     or the phone's hamburger button. Only its position differs (set below, and overridden for wide). */
+  #usermenu:not([hidden]) { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 14px;
+        background: #1d1650; border: 1px solid rgba(var(--rgb), .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
+        z-index: 20; position: fixed; top: 54px; right: 12px; width: min(240px, calc(100% - 24px)); }
+  #usermenu .mhead { font-size: 13px; opacity: .7; padding: 6px 10px 8px; overflow: hidden; text-overflow: ellipsis; }
+  #usermenu button, #usermenu a { display: block; width: 100%; text-align: left; background: none; box-shadow: none; border-radius: 8px;
+        padding: 9px 10px; color: #eef; font-size: 14px; text-decoration: none; }
+  #usermenu button:hover, #usermenu a:hover, #usermenu button:focus-visible, #usermenu a:focus-visible { background: rgba(var(--rgb1), .3); }
+  #usermenu hr { border: 0; border-top: 1px solid rgba(var(--rgb), .25); margin: 4px 2px; }
   /* a small close button in the corner of every panel; it stays in view while the panel scrolls */
   .x { position: sticky; top: 0; align-self: flex-end; flex: none; width: 30px; height: 30px; margin: 0 0 -38px; padding: 0; z-index: 3;
         border-radius: 50%; font-size: 14px; line-height: 1; color: #dde; background: rgba(var(--rgb1), .35); box-shadow: none; border: 1px solid rgba(var(--rgb), .4); }
@@ -124,20 +133,23 @@
         align-items: center; justify-content: center; font-size: 19px; line-height: 1; }
   #seasonbtn:hover { background: rgba(var(--rgb1), .3); }
   #seasonbtn.on { border-color: rgba(255, 255, 255, .85); }
-  #seasonbtn:not(.on) svg, #seasonbtn:not(.on) .em { filter: grayscale(1); opacity: .5; }
-  #seasonbtn svg { width: 18px; height: 22px; display: block; }
+  /* Stays muted/grey even while the effect is running, so it doesn't sit there as a bright, attention-grabbing
+     dot all the time — full color flashes only for a moment right after a click, as feedback that it worked. */
+  #seasonbtn svg, #seasonbtn .em { filter: grayscale(1); opacity: .5; }
+  #seasonbtn.justclicked svg, #seasonbtn.justclicked .em { animation: fxglow .7s ease-out; }
+  @keyframes fxglow { 0%, 100% { filter: grayscale(1); opacity: .5; } 35% { filter: grayscale(0); opacity: 1; } }
+  #seasonbtn svg { width: 20px; height: 24px; display: block; }
   #seasonbtn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0; white-space: nowrap; font-size: 12px;
         padding: 5px 9px; border-radius: 7px; background: #2b2b36; color: #eee; opacity: 0; pointer-events: none; transition: opacity .12s; }
   #seasonbtn:hover::after, #seasonbtn:focus-visible::after { opacity: 1; }
   #seasonbtn .tw { opacity: .35; }
-  #seasonbtn.on .tw { opacity: 1; animation: twinkle 1.6s ease-in-out infinite; }
-  #seasonbtn.on .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonbtn.on .tw:nth-of-type(3) { animation-delay: -1s; }
+  #seasonbtn.justclicked .tw { opacity: 1; animation: twinkle 1.6s ease-in-out infinite; }
+  #seasonbtn.justclicked .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonbtn.justclicked .tw:nth-of-type(3) { animation-delay: -1s; }
   @keyframes twinkle { 50% { opacity: .25; } }
   #savednote.saved { color: var(--link); min-height: 1.4em; }
   /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
   @media (min-width: 900px) {
     #seasonbtn:not([hidden]) { display: inline-flex; }
-    #whobar #seasonlink { display: none; }
     main { max-width: none; margin: 0; flex-direction: row; gap: 0; padding: 0; perspective: none; }
     #side { position: relative; display: flex; flex-direction: column; flex: none; width: 280px; height: 100%; padding: 16px 12px 12px; gap: 8px;
             background: rgba(7, 5, 22, .8); border-right: 1px solid rgba(var(--rgb), .18); overflow: hidden; }
@@ -159,21 +171,15 @@
     #chats .row:hover button:last-child, #chats .row:focus-within button:last-child { opacity: 1; }
     #docs { order: 4; display: flex; max-height: 26vh; padding: 4px 6px; font-size: 13px; border-top: 1px solid rgba(var(--rgb), .18); }
     #docs .row button { padding: 4px 8px; font-size: 12px; }
-    #whobar, #logout { display: none; }  /* these now live in the menu under your name */
+    #logout, #phonemenu, #seasonlink { display: none; }  /* these now live in the menu under your name / the fixed season icon */
     #userchip { order: 6; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px;
                 background: none; box-shadow: none; border-top: 1px solid rgba(var(--rgb), .18); border-radius: 0 0 12px 12px; text-align: left; }
     #userchip:hover, #userchip[aria-expanded="true"] { background: rgba(var(--rgb1), .22); }
     #userchip .av { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
                     background: linear-gradient(135deg, var(--c1), var(--c2)); }
     #userchip #chipname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #usermenu { position: absolute; left: 10px; right: 10px; bottom: 62px; z-index: 20; flex-direction: column; gap: 2px; padding: 8px;
-                border-radius: 14px; background: #1d1650; border: 1px solid rgba(var(--rgb), .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .55); }
-    #usermenu:not([hidden]) { display: flex; }
-    #usermenu .mhead { font-size: 13px; opacity: .7; padding: 6px 10px 8px; overflow: hidden; text-overflow: ellipsis; }
-    #usermenu button, #usermenu a { display: block; width: 100%; text-align: left; background: none; box-shadow: none; border-radius: 8px;
-                padding: 9px 10px; color: #eef; font-size: 14px; text-decoration: none; }
-    #usermenu button:hover, #usermenu a:hover, #usermenu button:focus-visible, #usermenu a:focus-visible { background: rgba(var(--rgb1), .3); }
-    #usermenu hr { border: 0; border-top: 1px solid rgba(var(--rgb), .25); margin: 4px 2px; }
+    /* on wide screens the menu hangs off the name chip at the bottom of the sidebar, not the phone position */
+    #usermenu:not([hidden]) { position: absolute; left: 10px; right: 10px; top: auto; bottom: 62px; width: auto; }
     main.landing header { position: static; }
     main.landing #work { justify-content: center; }
     main.landing.panel #work { justify-content: flex-start; }
@@ -318,13 +324,13 @@
 <main hidden>
  <aside id="side">
   <header><h1>DevMate</h1><div class="row">
+    <button id="phonemenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Menu">&#9776;</button>
     <button id="list" type="button">History</button><button id="new" type="button">New chat</button>
     <button id="logout" type="button">Log out</button></div></header>
   <div id="whobar"><span id="who"></span><button id="account" type="button" class="link">Account</button>
     <button id="fbopen" type="button" class="link">Feedback</button>
     <button id="settingsopen" type="button" class="link">Settings</button>
     <button id="helpopen" type="button" class="link">Help</button>
-    <button id="seasonlink" type="button" class="link" hidden></button>
     <a href="/privacy" target="_blank" rel="noopener">Privacy</a></div>
   <input id="chatsearch" type="search" placeholder="Search chats" aria-label="Search your chats" autocomplete="off" maxlength="60">
   <div id="chats" hidden></div>
@@ -334,6 +340,7 @@
     <button type="button" role="menuitem" id="m_settings">&#9881; Settings</button>
     <button type="button" role="menuitem" id="m_lang">&#127760; Language</button>
     <button type="button" role="menuitem" id="m_help">? Help</button>
+    <button type="button" role="menuitem" id="seasonlink" hidden></button>
     <hr>
     <button type="button" role="menuitem" id="m_account">Account</button>
     <button type="button" role="menuitem" id="m_feedback">Feedback</button>
@@ -966,8 +973,12 @@ function voiceCommand(said) {
   const all = (...ws) => ws.every(has);
 
   if (!$("acct").hidden) {
+    // "GitHub" is a single odd word for speech-to-text, so it very often comes back as two ordinary
+    // words instead ("get up", "get hub", "git up") rather than being misspelled slightly like most words.
+    const github = has("github") || has("getup") || all("get", "up") || all("get", "hub") || all("git", "up")
+      || all("git", "hub") || has("git");
     // Disconnecting GitHub or Gmail is reversible (you can always reconnect), so voice can do it directly.
-    if (any("disconnect", "remove", "unlink") && has("github") && !$("ghoff").hidden) { $("ghoff").click(); return true; }
+    if (any("disconnect", "remove", "unlink") && github && !$("ghoff").hidden) { $("ghoff").click(); return true; }
     if (any("disconnect", "remove", "unlink") && has("gmail") && !$("gmoff").hidden) { $("gmoff").click(); return true; }
     // Connecting Gmail only opens Google's own sign-in popup, nothing secret is said out loud, so this is safe too.
     if (any("connect", "add", "allow") && has("gmail")) {
@@ -976,7 +987,7 @@ function voiceCommand(said) {
       if (btn && !btn.hidden) { btn.click(); return true; }
     }
     // Connecting GitHub needs a secret token pasted in by hand; voice only points you to the box, never fills it.
-    if (any("connect", "add") && has("github") && !$("ghconnect").hidden) {
+    if (any("connect", "add") && github && !$("ghconnect").hidden) {
       $("ghtoken").scrollIntoView({ block: "center" }); $("ghtoken").focus();
       $("acctnote").textContent = "Paste your GitHub token in the box, then press Connect GitHub.";
       return true;
@@ -1003,7 +1014,7 @@ function voiceCommand(said) {
     // Going up or down one star at a time, or taking the rating off altogether. Kept to short phrases only,
     // so dictating a real sentence that happens to use the word "rating" or "clear" is never mistaken for this.
     if (words.length <= 6 && any("star", "stars", "start", "starts", "rating", "score")) {  // "start(s)" is a common mishearing of "star(s)"
-      if (any("remove", "clear", "take", "reset")) { myStars = 0; paintStars(); return true; }
+      if (any("remove", "clear", "take", "reset", "delete", "erase", "zero", "none")) { myStars = 0; paintStars(); return true; }
       if (any("less", "fewer", "down", "lower", "decrease", "minus")) {  // "remove a star" is handled above as clearing the rating entirely
         myStars = Math.max(0, myStars - 1);
         if (myStars) document.querySelectorAll("#stars button")[myStars - 1].click(); else paintStars();
@@ -1015,7 +1026,7 @@ function voiceCommand(said) {
         return true;
       }
     }
-    if (any("delete", "clear", "erase") && !any("star", "stars")) {  // said something wrong: wipe the box and start again
+    if (words.length <= 6 && any("delete", "clear", "erase") && !any("star", "stars")) {  // said something wrong: wipe the box and start again
       $("fbtext").value = ""; $("fbnote").classList.remove("warn"); $("fbnote").textContent = "Cleared. Say what you want to write.";
       return true;
     }
@@ -1039,6 +1050,15 @@ function voiceCommand(said) {
   if (any("open", "show") && any("account", "accounts", "profile")) { openPanel("acct"); return true; }
   if (any("open", "show") && has("feedback")) { openPanel("fb"); return true; }
   if (any("open", "show") && has("help")) { openPanel("help"); return true; }
+  // Just the bare word on its own ("account", "settings"...), Alexa-style, with no "open"/"show" said at
+  // all: also opens it. Kept to very short utterances only, so a real sentence that happens to use one
+  // of these words (e.g. "what's in my account") is never hijacked.
+  if (words.length <= 2) {
+    if (any("account", "accounts", "profile")) { openPanel("acct"); return true; }
+    if (any("settings", "setting")) { openPanel("settings"); return true; }
+    if (has("feedback")) { openPanel("fb"); return true; }
+    if (has("help")) { openPanel("help"); return true; }
+  }
   if (has("chat") && any("new", "naya", "nayi", "nai")) { $("new").click(); return true; }
   if ((has("log") && has("out")) || (has("sign") && has("out")) || has("logout")) { $("logout").click(); return true; }
   const theme = words.map(wantTheme).find(Boolean);
@@ -1365,14 +1385,22 @@ applyTheme(pref("theme", "purple")); applySize(pref("size", "normal"));
 
 // ---- The menu under your name (wide screens) ----
 function menu(open) {
-  $("usermenu").hidden = !open; $("userchip").setAttribute("aria-expanded", String(open));
+  $("usermenu").hidden = !open;
+  $("userchip").setAttribute("aria-expanded", String(open));
+  $("phonemenu").setAttribute("aria-expanded", String(open));
   if (open) $("usermenu").querySelector("button").focus();
 }
 $("userchip").onclick = () => menu($("usermenu").hidden);
-addEventListener("click", e => { if (!$("usermenu").hidden && !e.target.closest("#usermenu, #userchip")) menu(false); });
-addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidden) { menu(false); $("userchip").focus(); } });
+$("phonemenu").onclick = () => menu($("usermenu").hidden);  // the phone's hamburger opens the very same menu
+addEventListener("click", e => { if (!$("usermenu").hidden && !e.target.closest("#usermenu, #userchip, #phonemenu")) menu(false); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("usermenu").hidden) { menu(false); (wide.matches ? $("userchip") : $("phonemenu")).focus(); } });
 function openPanel(id) {  // from the menu: always open (never toggle shut), and close the others
   closeLists(); hideOthers(id); $(id).hidden = false; panelState();
+  $(id).scrollTop = 0;  // always start at the top, even if an earlier visit scrolled it down (e.g. to Delete account)
+  // The Account panel's email/GitHub/Gmail sections start hidden in the HTML and only get filled in and
+  // shown by loadAccount(). The real name/menu button already called it before; voice commands (and any
+  // other caller of openPanel) must too, or those sections stay invisible no matter how far you scroll.
+  if (id === "acct") { $("acctnote").textContent = ""; loadAccount().catch(error => { $("acctnote").textContent = error.message; }); }
 }
 $("m_settings").onclick = () => { menu(false); openPanel("settings"); };
 $("m_lang").onclick = () => { menu(false); openPanel("settings"); $("langpick").focus(); };
@@ -1402,6 +1430,15 @@ function seasonFor(d) {  // 1 Dec to 6 Jan Christmas, then winter, spring, summe
 const TREE = '<svg viewBox="0 0 22 26" role="img" aria-label="Christmas tree"><path d="M11 1l2 4-2-1-2 1z" fill="#ffd166"/>'
   + '<path d="M11 3L4 12h4L2 19h6l-3 4h12l-3-4h6l-6-7h4z" fill="#1f9d55"/><rect x="9.5" y="22" width="3" height="3" fill="#8b5a2b"/>'
   + '<circle class="tw" cx="9" cy="10" r="1.2" fill="#ff5c7a"/><circle class="tw" cx="13" cy="15" r="1.2" fill="#ffd166"/><circle class="tw" cx="8" cy="18" r="1.2" fill="#6ec1ff"/></svg>';
+// A plain sun emoji (U+2600) falls back to a flat grey/orange dot on devices with no proper emoji font
+// (a common complaint in an Android WebView/APK), so the sun-glow effect gets its own drawn icon too.
+const SUN = '<svg viewBox="0 0 22 26" role="img" aria-label="Sun glow"><circle cx="11" cy="13" r="4.3" fill="#ffd166"/>'
+  // thicker, longer rays than a first attempt: at the button's real ~20px size, thin short rays blurred into
+  // what looked like a plain dot once compressed in a screenshot/chat image
+  + '<g stroke="#ffd166" stroke-width="2.6" stroke-linecap="round"><line x1="11" y1="1" x2="11" y2="5"/><line x1="11" y1="21" x2="11" y2="25"/>'
+  + '<line x1="-1" y1="13" x2="3" y2="13"/><line x1="19" y1="13" x2="23" y2="13"/>'
+  + '<line x1="2.6" y1="4.6" x2="5.3" y2="7.3"/><line x1="16.7" y1="18.7" x2="19.4" y2="21.4"/>'
+  + '<line x1="2.6" y1="21.4" x2="5.3" y2="18.7"/><line x1="16.7" y1="7.3" x2="19.4" y2="4.6"/></g></svg>';
 // Two saved things: which effect ("auto" follows the season, or snow, rain, leaves, petals, glow) and whether it is on.
 // Stopping and starting never forgets the choice. Until the person decides, it is on unless the device asks for less motion.
 (() => {  // an earlier version saved "off" or "season" as the choice
@@ -1414,11 +1451,11 @@ const fxEl = { canvas: $("season"), ctx: $("season").getContext("2d"), parts: []
 const pick = list => list[Math.floor(Math.random() * list.length)];
 function newPart(kind, first) {
   const w = innerWidth, h = innerHeight, x = Math.random() * w, y = first ? Math.random() * h : -12;
-  if (kind === "rain") return { x, y: first ? y : -20, vy: 9 + Math.random() * 6, vx: -1.6, len: 10 + Math.random() * 9 };
-  if (kind === "glow") return { x, y: first ? y : h + 6, vy: -(.15 + Math.random() * .45), vx: (Math.random() - .5) * .3, r: 1 + Math.random() * 2.2, t: Math.random() * 6 };
-  if (kind === "leaves") return { x, y, vy: .6 + Math.random() * 1.1, vx: 0, r: 4 + Math.random() * 4, a: Math.random() * 6, spin: (Math.random() - .5) * .05, sway: Math.random() * 6, col: pick(["#e0852b", "#c2561f", "#d9a441", "#a8431c"]) };
-  if (kind === "petals") return { x, y, vy: .5 + Math.random() * .8, vx: 0, r: 3 + Math.random() * 2.5, a: Math.random() * 6, spin: (Math.random() - .5) * .06, sway: Math.random() * 6, col: pick(["#ffb3c7", "#ff8fb1", "#ffd1dc"]) };
-  return { x, y, vy: .4 + Math.random() * 1.1, vx: 0, r: .8 + Math.random() * 2.2, sway: Math.random() * 6, alpha: .45 + Math.random() * .45 };  // snow
+  if (kind === "rain") return { x, y: first ? y : -20, vy: 9 + Math.random() * 6, vx: -1.6, len: 7 + Math.random() * 6 };
+  if (kind === "glow") return { x, y: first ? y : h + 6, vy: -(.15 + Math.random() * .45), vx: (Math.random() - .5) * .3, r: .8 + Math.random() * 1.8, t: Math.random() * 6 };
+  if (kind === "leaves") return { x, y, vy: .6 + Math.random() * 1.1, vx: 0, r: 3 + Math.random() * 3, a: Math.random() * 6, spin: (Math.random() - .5) * .05, sway: Math.random() * 6, col: pick(["#e0852b", "#c2561f", "#d9a441", "#a8431c"]) };
+  if (kind === "petals") return { x, y, vy: .5 + Math.random() * .8, vx: 0, r: 2.4 + Math.random() * 2, a: Math.random() * 6, spin: (Math.random() - .5) * .06, sway: Math.random() * 6, col: pick(["#ffb3c7", "#ff8fb1", "#ffd1dc"]) };
+  return { x, y, vy: .4 + Math.random() * 1.1, vx: 0, r: .6 + Math.random() * 1.8, sway: Math.random() * 6, alpha: .45 + Math.random() * .45 };  // snow
 }
 function fxSize() {
   const c = fxEl.canvas, dpr = Math.min(devicePixelRatio || 1, 1.5);
@@ -1430,9 +1467,9 @@ function fxFrame(now) {
   const { ctx } = fxEl, k = Math.min(3, (now - (fxEl.last || now)) / 16.7); fxEl.last = now;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   const kind = fxEl.kind;
-  if (kind === "glow") {  // a soft warm light in the top corner
-    const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 700));
-    g.addColorStop(0, "rgba(255, 190, 80, .22)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
+  if (kind === "glow") {  // a soft warm light in the top corner, kept modest like the other effects' small particles
+    const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 260));
+    g.addColorStop(0, "rgba(255, 190, 80, .14)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, innerWidth, innerHeight);
   }
   fxEl.parts.forEach((p, i) => {
@@ -1462,7 +1499,8 @@ function fxApply() {
   const tip = (off ? "Start " : "Stop ") + THE[kind];
   const b = $("seasonbtn");
   b.hidden = false; b.classList.toggle("on", !off); b.dataset.tip = tip; b.setAttribute("aria-label", tip); b.setAttribute("aria-pressed", String(!off));
-  b.innerHTML = !manual && season === "christmas" ? TREE : `<span class="em" aria-hidden="true">${icon}</span>`;  // a small tree at Christmas
+  // a small tree at Christmas, a drawn sun for the glow effect (emoji fonts render it as a plain dot on some devices), emoji otherwise
+  b.innerHTML = !manual && season === "christmas" ? TREE : kind === "glow" ? SUN : `<span class="em" aria-hidden="true">${icon}</span>`;
   const link = $("seasonlink"); link.hidden = false; link.textContent = `${icon} ${tip}`;
   $("fxpick").value = off ? "off" : (manual || "auto");
   if (off) return;
@@ -1471,8 +1509,13 @@ function fxApply() {
   for (let i = 0; i < n; i++) fxEl.parts.push(newPart(kind, true));
   fxEl.kind = kind; fxEl.raf = requestAnimationFrame(fxFrame);
 }
-const fxToggle = () => { setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved(); };
-$("seasonbtn").onclick = $("seasonlink").onclick = fxToggle;
+const fxToggle = () => {
+  setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved();
+  const b = $("seasonbtn");  // a brief flash of color on the icon as click feedback; otherwise it stays muted/grey
+  b.classList.remove("justclicked"); void b.offsetWidth; b.classList.add("justclicked");
+};
+$("seasonbtn").onclick = fxToggle;
+$("seasonlink").onclick = () => { fxToggle(); menu(false); };  // it's a menu item now: close the menu like the others do
 $("fxpick").onchange = () => {  // choosing an effect turns it on; "Off" only turns it off, so the choice is kept
   const v = $("fxpick").value;
   if (v === "off") setPref("fxon", "0"); else { setPref("fx", v); setPref("fxon", "1"); }
