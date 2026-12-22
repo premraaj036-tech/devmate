@@ -133,18 +133,14 @@
         align-items: center; justify-content: center; font-size: 19px; line-height: 1; }
   #seasonbtn:hover { background: rgba(var(--rgb1), .3); }
   #seasonbtn.on { border-color: rgba(255, 255, 255, .85); }
-  /* Stays muted/grey even while the effect is running, so it doesn't sit there as a bright, attention-grabbing
-     dot all the time — full color flashes only for a moment right after a click, as feedback that it worked. */
-  #seasonbtn svg, #seasonbtn .em { filter: grayscale(1); opacity: .5; }
-  #seasonbtn.justclicked svg, #seasonbtn.justclicked .em { animation: fxglow .7s ease-out; }
-  @keyframes fxglow { 0%, 100% { filter: grayscale(1); opacity: .5; } 35% { filter: grayscale(0); opacity: 1; } }
+  #seasonbtn:not(.on) svg, #seasonbtn:not(.on) .em { filter: grayscale(1); opacity: .5; }
   #seasonbtn svg { width: 20px; height: 24px; display: block; }
   #seasonbtn::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0; white-space: nowrap; font-size: 12px;
         padding: 5px 9px; border-radius: 7px; background: #2b2b36; color: #eee; opacity: 0; pointer-events: none; transition: opacity .12s; }
   #seasonbtn:hover::after, #seasonbtn:focus-visible::after { opacity: 1; }
   #seasonbtn .tw { opacity: .35; }
-  #seasonbtn.justclicked .tw { opacity: 1; animation: twinkle 1.6s ease-in-out infinite; }
-  #seasonbtn.justclicked .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonbtn.justclicked .tw:nth-of-type(3) { animation-delay: -1s; }
+  #seasonbtn.on .tw { opacity: 1; animation: twinkle 1.6s ease-in-out infinite; }
+  #seasonbtn.on .tw:nth-of-type(2) { animation-delay: -.5s; } #seasonbtn.on .tw:nth-of-type(3) { animation-delay: -1s; }
   @keyframes twinkle { 50% { opacity: .25; } }
   #savednote.saved { color: var(--link); min-height: 1.4em; }
   /* Wide screens: a sidebar with your chats on the left, a roomy reading column on the right */
@@ -1452,7 +1448,7 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 function newPart(kind, first) {
   const w = innerWidth, h = innerHeight, x = Math.random() * w, y = first ? Math.random() * h : -12;
   if (kind === "rain") return { x, y: first ? y : -20, vy: 9 + Math.random() * 6, vx: -1.6, len: 7 + Math.random() * 6 };
-  if (kind === "glow") return { x, y: first ? y : h + 6, vy: -(.15 + Math.random() * .45), vx: (Math.random() - .5) * .3, r: .8 + Math.random() * 1.8, t: Math.random() * 6 };
+  if (kind === "glow") return { x, y: first ? y : h + 6, vy: -(.15 + Math.random() * .45), vx: (Math.random() - .5) * .3, r: .5 + Math.random() * 1, t: Math.random() * 6 };
   if (kind === "leaves") return { x, y, vy: .6 + Math.random() * 1.1, vx: 0, r: 3 + Math.random() * 3, a: Math.random() * 6, spin: (Math.random() - .5) * .05, sway: Math.random() * 6, col: pick(["#e0852b", "#c2561f", "#d9a441", "#a8431c"]) };
   if (kind === "petals") return { x, y, vy: .5 + Math.random() * .8, vx: 0, r: 2.4 + Math.random() * 2, a: Math.random() * 6, spin: (Math.random() - .5) * .06, sway: Math.random() * 6, col: pick(["#ffb3c7", "#ff8fb1", "#ffd1dc"]) };
   return { x, y, vy: .4 + Math.random() * 1.1, vx: 0, r: .6 + Math.random() * 1.8, sway: Math.random() * 6, alpha: .45 + Math.random() * .45 };  // snow
@@ -1478,7 +1474,7 @@ function fxFrame(now) {
       ctx.strokeStyle = "rgba(170, 200, 255, .4)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.vx * 1.2, p.y + p.len); ctx.stroke();
     } else if (kind === "glow") {
       p.t += .03 * k; p.x += p.vx * k; p.y += p.vy * k;
-      ctx.fillStyle = `rgba(255, 205, 100, ${.25 + .35 * Math.abs(Math.sin(p.t))})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
+      ctx.fillStyle = `rgba(255, 205, 100, ${.15 + .2 * Math.abs(Math.sin(p.t))})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
     } else if (kind === "snow") {
       p.sway += .02 * k; p.x += Math.sin(p.sway) * .5 * k; p.y += p.vy * k;
       ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.3); ctx.fill();
@@ -1505,15 +1501,14 @@ function fxApply() {
   $("fxpick").value = off ? "off" : (manual || "auto");
   if (off) return;
   fxSize();
-  const n = Math.min(kind === "rain" ? 160 : 110, Math.round(innerWidth * innerHeight / (kind === "rain" ? 9000 : 16000)));
+  // the sun-glow effect gets noticeably fewer, smaller dots than snow/rain/leaves — it's meant as a faint warm
+  // touch in the corner, not a screenful of floating spots that could bother someone's eyes
+  const n = Math.min(kind === "rain" ? 160 : kind === "glow" ? 45 : 110,
+                      Math.round(innerWidth * innerHeight / (kind === "rain" ? 9000 : kind === "glow" ? 30000 : 16000)));
   for (let i = 0; i < n; i++) fxEl.parts.push(newPart(kind, true));
   fxEl.kind = kind; fxEl.raf = requestAnimationFrame(fxFrame);
 }
-const fxToggle = () => {
-  setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved();
-  const b = $("seasonbtn");  // a brief flash of color on the icon as click feedback; otherwise it stays muted/grey
-  b.classList.remove("justclicked"); void b.offsetWidth; b.classList.add("justclicked");
-};
+const fxToggle = () => { setPref("fxon", fxOff() ? "1" : "0"); fxApply(); flashSaved(); };
 $("seasonbtn").onclick = fxToggle;
 $("seasonlink").onclick = () => { fxToggle(); menu(false); };  // it's a menu item now: close the menu like the others do
 $("fxpick").onchange = () => {  // choosing an effect turns it on; "Off" only turns it off, so the choice is kept
