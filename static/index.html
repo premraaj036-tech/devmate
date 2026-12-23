@@ -1449,6 +1449,7 @@ const LEAVES = '<svg viewBox="0 0 22 26" role="img" aria-label="Leaves"><path d=
 const PETALS = '<svg viewBox="0 0 22 26" role="img" aria-label="Petals"><g fill="#ffb3c7"><ellipse cx="11" cy="7" rx="3" ry="4"/><ellipse cx="11" cy="19" rx="3" ry="4"/>'
   + '<ellipse cx="5.5" cy="13" rx="4" ry="3"/><ellipse cx="16.5" cy="13" rx="4" ry="3"/></g><circle cx="11" cy="13" r="2.4" fill="#ffe4ec"/></svg>';
 const SEASON_SVG = { snow: SNOW, rain: RAIN, leaves: LEAVES, petals: PETALS, glow: SUN };
+const GLOW_RGB = { snow: "210, 230, 255", rain: "150, 190, 230", leaves: "230, 150, 60", petals: "255, 170, 200", glow: "255, 190, 80" };
 // Two saved things: which effect ("auto" follows the season, or snow, rain, leaves, petals, glow) and whether it is on.
 // Stopping and starting never forgets the choice. Until the person decides, it is on unless the device asks for less motion.
 (() => {  // an earlier version saved "off" or "season" as the choice
@@ -1477,9 +1478,12 @@ function fxFrame(now) {
   const { ctx } = fxEl, k = Math.min(3, (now - (fxEl.last || now)) / 16.7); fxEl.last = now;
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   const kind = fxEl.kind;
-  if (kind === "glow") {  // a soft warm light in the top corner, kept modest like the other effects' small particles
+  // every effect gets a faint corner glow in its own color, not just the sun — kept modest, like a soft light
+  // in the corner rather than a wash over the whole screen
+  const gc = GLOW_RGB[kind];
+  if (gc) {
     const g = ctx.createRadialGradient(innerWidth, 0, 0, innerWidth, 0, Math.min(innerWidth, 260));
-    g.addColorStop(0, "rgba(255, 190, 80, .14)"); g.addColorStop(1, "rgba(255, 190, 80, 0)");
+    g.addColorStop(0, `rgba(${gc}, .14)`); g.addColorStop(1, `rgba(${gc}, 0)`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, innerWidth, innerHeight);
   }
   fxEl.parts.forEach((p, i) => {
