@@ -87,7 +87,10 @@
   main.landing { justify-content: center; }
   /* on a tall phone screen, centering the whole block (heading + box) leaves the box looking low, with a big
      empty gap underneath — nudge it up instead of dead-centering it, closer to where a thumb naturally rests */
-  @media (max-width: 899px) { main.landing { justify-content: flex-start; padding-top: 14vh; } }
+  /* heading stays up top; the search box itself is pulled down near the bottom of the screen, within
+     easy thumb reach when holding the phone one-handed — like a chat app's input bar */
+  @media (max-width: 899px) { main.landing { justify-content: flex-start; padding-top: 8vh; }
+    main.landing #form { margin-top: auto; } }
   main.landing header { position: absolute; left: 12px; right: 12px; top: 12px; }
   main.landing.panel { justify-content: flex-start; }  /* a panel is open: do not centre, or it slides under the header */
   main.landing.panel header { position: static; }
