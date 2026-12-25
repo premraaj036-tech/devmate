@@ -85,6 +85,9 @@
         -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; }
   #hero p { opacity: .75; }
   main.landing { justify-content: center; }
+  /* on a tall phone screen, centering the whole block (heading + box) leaves the box looking low, with a big
+     empty gap underneath — nudge it up instead of dead-centering it, closer to where a thumb naturally rests */
+  @media (max-width: 899px) { main.landing { justify-content: flex-start; padding-top: 14vh; } }
   main.landing header { position: absolute; left: 12px; right: 12px; top: 12px; }
   main.landing.panel { justify-content: flex-start; }  /* a panel is open: do not centre, or it slides under the header */
   main.landing.panel header { position: static; }
