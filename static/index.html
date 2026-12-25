@@ -1868,6 +1868,10 @@ start();
 </script>
 <script type="module">
 // 3D background. If it cannot load, the chat still works.
+// On a phone this rotating WebGL shape competes with the page for the device's GPU/CPU every single frame,
+// which is what was making everything (even plain text) feel laggy and slow to appear on mobile — skip it
+// there entirely; a phone's screen is small enough that it was mostly hidden behind the UI anyway.
+if (matchMedia("(max-width: 899px)").matches) { /* no heavy 3D background on phones */ } else
 try {
   const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
