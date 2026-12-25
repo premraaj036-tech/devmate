@@ -55,6 +55,8 @@
   .note a { color: var(--link); }
   #whobar { display: none; }  /* replaced everywhere by the name-menu / phone hamburger menu below */
   #phonemenu { width: 40px; padding: 0; font-size: 18px; line-height: 1; }
+  #logout { display: none; }  /* always reachable from the menu (Log out item) instead, on phone and on desktop alike */
+  @media (max-width: 899px) { #list { display: none; } }  /* on phone, History moves into the hamburger menu too, so the header row doesn't overflow */
   #acct, #fb { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; padding: 14px;
         border-radius: 16px; border: 1px solid rgba(var(--rgb), .35); background: rgba(13, 10, 36, .92); font-size: 14px; }
   #acct h3, #fb h3 { font-size: 15px; }
@@ -167,7 +169,7 @@
     #chats .row:hover button:last-child, #chats .row:focus-within button:last-child { opacity: 1; }
     #docs { order: 4; display: flex; max-height: 26vh; padding: 4px 6px; font-size: 13px; border-top: 1px solid rgba(var(--rgb), .18); }
     #docs .row button { padding: 4px 8px; font-size: 12px; }
-    #logout, #phonemenu, #seasonlink { display: none; }  /* these now live in the menu under your name / the fixed season icon */
+    #phonemenu, #seasonlink { display: none; }  /* these now live in the menu under your name / the fixed season icon */
     #userchip { order: 6; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 12px;
                 background: none; box-shadow: none; border-top: 1px solid rgba(var(--rgb), .18); border-radius: 0 0 12px 12px; text-align: left; }
     #userchip:hover, #userchip[aria-expanded="true"] { background: rgba(var(--rgb1), .22); }
@@ -333,6 +335,7 @@
   <div id="docs" hidden></div>
   <div id="usermenu" role="menu" hidden>
     <div id="mwho" class="mhead"></div>
+    <button type="button" role="menuitem" id="m_history">&#128337; History</button>
     <button type="button" role="menuitem" id="m_settings">&#9881; Settings</button>
     <button type="button" role="menuitem" id="m_lang">&#127760; Language</button>
     <button type="button" role="menuitem" id="m_help">? Help</button>
@@ -1401,6 +1404,7 @@ function openPanel(id) {  // from the menu: always open (never toggle shut), and
 $("m_settings").onclick = () => { menu(false); openPanel("settings"); };
 $("m_lang").onclick = () => { menu(false); openPanel("settings"); $("langpick").focus(); };
 $("m_help").onclick = () => { menu(false); openPanel("help"); };
+$("m_history").onclick = () => { menu(false); $("list").click(); };
 $("m_account").onclick = () => { menu(false); if ($("acct").hidden) $("account").click(); };
 $("m_feedback").onclick = () => { menu(false); if ($("fb").hidden) $("fbopen").click(); };
 $("m_logout").onclick = () => { menu(false); $("logout").click(); };
