@@ -15,12 +15,13 @@
   body { font-family: system-ui, sans-serif; color: #eef; height: 100vh; height: 100dvh; overflow: hidden;
          background: radial-gradient(circle at 50% 20%, var(--bg1), var(--bg2) 70%); }
   canvas { position: fixed; inset: 0; z-index: 0; }
-  /* hidden for the first moment so a normal, fast load never flashes it; only shows up if the first request to
-     the server (which can be asleep on the free plan) is genuinely taking a while */
+  /* a short pure-CSS delay, not zero, so an instant load never flashes it — but short enough that it still
+     covers the ordinary gap (parsing the page, asking the server if you're already logged in), not just a
+     genuine cold start; without this, that ordinary gap looked like a plain, empty screen */
   #wake { position: fixed; z-index: 2; left: 50%; bottom: 10%; transform: translateX(-50%); max-width: min(320px, calc(100% - 40px));
           text-align: center; font-size: 14px; color: rgba(238, 238, 255, .85); background: rgba(13, 10, 36, .85);
           border: 1px solid rgba(var(--rgb), .4); border-radius: 14px; padding: 10px 16px; opacity: 0;
-          animation: wakein 0s linear 1.4s forwards; }
+          animation: wakein 0s linear .3s forwards; }
   @keyframes wakein { to { opacity: 1; } }
   main { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%;
          max-width: 820px; margin: auto; gap: 10px;
@@ -291,7 +292,7 @@
 </style>
 </head>
 <body>
-<div id="wake" role="status">Waking up DevMate&hellip; the free server naps when nobody's used it for a while, so the first load can take up to a minute.</div>
+<div id="wake" role="status">Loading DevMate&hellip;</div>
 <section id="auth" hidden>
   <form id="login">
     <h1>DevMate</h1>
@@ -846,6 +847,10 @@ $("logout").onclick = async () => {
   askLogin();
 };
 async function start() {
+  // the quick "Loading..." note (shown via CSS after a short delay) upgrades to this fuller explanation only
+  // if the server genuinely hasn't answered yet after a few seconds — a real cold start, not just normal parsing
+  const wakeTimer = setTimeout(() => { if (!$("wake").hidden) $("wake").textContent =
+    "Waking up DevMate\u2026 the free server naps when nobody's used it for a while, so the first load can take up to a minute."; }, 4000);
   try {
     const config = await (await fetch("/config")).json();
     inviteRequired = config.invite_required; resetEnabled = !!config.reset_enabled; githubEnabled = !!config.github_enabled; gmailEnabled = !!config.gmail_enabled; links();
@@ -864,7 +869,7 @@ async function start() {
       document.head.append(script);
     }
   } catch (error) { $("problem").textContent = "Could not reach the server. Refresh the page."; }
-  $("wake").hidden = true;  // the server answered (or gave up) either way, so the "waking up" note is no longer needed
+  clearTimeout(wakeTimer); $("wake").hidden = true;  // the server answered (or gave up) either way, so the note is no longer needed
   const link = location.hash.match(/^#reset=([A-Za-z0-9_-]{20,100})$/);
   if (link) {  // the link in the reset email: take the code out of the address bar, then ask for the new password
     resetToken = link[1]; history.replaceState(null, "", location.pathname);
@@ -1868,10 +1873,6 @@ start();
 </script>
 <script type="module">
 // 3D background. If it cannot load, the chat still works.
-// On a phone this rotating WebGL shape competes with the page for the device's GPU/CPU every single frame,
-// which is what was making everything (even plain text) feel laggy and slow to appear on mobile — skip it
-// there entirely; a phone's screen is small enough that it was mostly hidden behind the UI anyway.
-if (matchMedia("(max-width: 899px)").matches) { /* no heavy 3D background on phones */ } else
 try {
   const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
